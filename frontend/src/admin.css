@@ -98,6 +98,9 @@ input,select,textarea{width:100%;border:1px solid #ddd;border-radius:10px;paddin
 .customer-detail{background:#fff;border:1px solid #eadfd6;border-radius:16px;padding:16px}
 .block-label{display:grid;gap:6px;margin:14px 0}
 .block-label textarea{min-height:96px;resize:vertical}
+.detail-copy-label textarea{min-height:160px;line-height:1.55}
+.detail-copy-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:6px 0 12px}
+.detail-copy-actions a.secondary{text-decoration:none;display:inline-flex;align-items:center}
 .customer-orders{display:grid;gap:10px}
 .customer-order{padding:10px 12px;border-radius:12px;background:#fcfaf8;border:1px solid #eadfd6}
 .empty-orders h2{margin:0 0 8px;font-size:20px}

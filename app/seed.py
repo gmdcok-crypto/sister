@@ -70,8 +70,29 @@ def ensure_product_description_column():
     _add_column_if_missing(
         'products',
         'description',
-        "ALTER TABLE products ADD COLUMN description VARCHAR(300) NOT NULL DEFAULT ''",
+        "ALTER TABLE products ADD COLUMN description VARCHAR(5000) NOT NULL DEFAULT ''",
     )
+    # widen legacy VARCHAR(300) so admin detail copy can be longer
+    inspector = inspect(engine)
+    if 'products' not in inspector.get_table_names():
+        return
+    cols = {c['name']: c for c in inspector.get_columns('products')}
+    col = cols.get('description')
+    if not col:
+        return
+    col_type = str(col.get('type') or '').upper()
+    if 'TEXT' in col_type or 'CLOB' in col_type:
+        return
+    length = getattr(col.get('type'), 'length', None)
+    if length and length >= 5000:
+        return
+    with engine.begin() as conn:
+        dialect = engine.dialect.name
+        if dialect == 'sqlite':
+            return
+        conn.execute(
+            text("ALTER TABLE products MODIFY COLUMN description VARCHAR(5000) NOT NULL DEFAULT ''")
+        )
 
 
 def ensure_user_admin_columns():

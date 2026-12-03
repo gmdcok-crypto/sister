@@ -183,6 +183,7 @@ def test_z_admin_auth_and_products():
             'name': '닭발',
             'category_id': 2,
             'active': True,
+            'description': '냉장 보관 후 드세요.\n해동 없이 바로 조리 가능합니다.',
             'options': [
                 {'id': keep_id, 'label': '500g', 'price': 9000},
                 {'label': '2kg', 'price': 30000},
@@ -196,11 +197,14 @@ def test_z_admin_auth_and_products():
     assert updated.status_code == 200
     body = updated.json()
     assert body['price'] == 9000
+    assert '해동 없이' in body['description']
     assert len(body['options']) == 2
     assert body['options'][1]['label'] == '2kg'
     assert len(body['addons']) == 2
     garlic = next(a for a in body['addons'] if a['label'] == '다진마늘')
     assert keep_id in garlic['option_ids']
+    public = client.get('/api/products/1').json()
+    assert public['description'] == body['description']
 
 
 def test_z_admin_order_status():

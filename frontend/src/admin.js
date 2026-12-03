@@ -137,6 +137,7 @@ function blankProduct() {
     name: '',
     category_id,
     active: true,
+    description: '',
     image: '',
     option: '기본',
     price: 0,
@@ -177,6 +178,15 @@ function card(p) {
               <option value="false" ${p.active === false ? 'selected' : ''}>숨김</option>
             </select>
           </label>
+        </div>
+        <h3 class="section-title">상품 상세 페이지</h3>
+        <p class="muted">쇼핑몰 상품 상세에 그대로 표시됩니다. 줄바꿈이 반영됩니다.</p>
+        <label class="block-label detail-copy-label">상세 설명
+          <textarea data-field="description" rows="8" maxlength="5000" placeholder="보관 방법, 해동 팁, 구성, 주의사항 등 상세 내용을 작성하세요.">${esc(p.description || '')}</textarea>
+        </label>
+        <div class="actions detail-copy-actions">
+          <span class="muted" data-desc-count>${String(p.description || '').length}/5000</span>
+          ${isNew ? '' : `<a class="secondary" href="/#/product/${p.id}" target="_blank" rel="noopener">상세 페이지 보기</a>`}
         </div>
         <h3 class="section-title">본옵션</h3>
         <div class="options" data-options>${optionRows(p)}</div>
@@ -903,10 +913,18 @@ document.querySelector('#panel-products').addEventListener('click', async (e) =>
     msg.textContent = '옵션을 1개 이상 입력해 주세요.'
     return
   }
+  const description = cardEl.querySelector('[data-field="description"]')?.value.trim() || ''
+  if (description.length > 5000) {
+    msg.hidden = false
+    msg.className = 'err'
+    msg.textContent = '상세 설명은 5000자까지 입력할 수 있습니다.'
+    return
+  }
   const body = {
     name,
     category_id: Number(cardEl.querySelector('[data-field="category_id"]').value),
     active: cardEl.querySelector('[data-field="active"]').value === 'true',
+    description,
     options,
     addons: readAddons(cardEl),
   }
@@ -950,6 +968,13 @@ document.querySelector('#panel-products').addEventListener('click', async (e) =>
     msg.textContent = error.message
     saveBtn.disabled = false
   }
+})
+
+document.querySelector('#panel-products').addEventListener('input', (e) => {
+  const ta = e.target.closest('[data-field="description"]')
+  if (!ta) return
+  const count = ta.closest('.card')?.querySelector('[data-desc-count]')
+  if (count) count.textContent = `${ta.value.length}/5000`
 })
 
 document.querySelector('#panel-products').addEventListener('change', async (e) => {

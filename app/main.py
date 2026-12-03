@@ -11,7 +11,7 @@ from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, Uplo
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, AliasChoices, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, create_engine, select, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, select, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from .auth_util import hash_password, new_session_token, session_expiry, verify_password
@@ -80,7 +80,7 @@ class Product(Base):
     category_id: Mapped[int] = mapped_column(ForeignKey('categories.id'))
     name: Mapped[str] = mapped_column(String(200))
     option: Mapped[str] = mapped_column(String(200), default='')
-    description: Mapped[str] = mapped_column(String(300), default='')
+    description: Mapped[str] = mapped_column(Text, default='')
     price: Mapped[int] = mapped_column(Integer)
     image: Mapped[str] = mapped_column(String(500))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -293,6 +293,7 @@ class ProductUpdateIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     category_id: int = Field(gt=0)
     active: bool = True
+    description: str = Field(default='', max_length=5000)
     image: Optional[str] = Field(default=None, max_length=500)
     options: List[OptionIn] = Field(min_length=1, max_length=80)
     addons: List[AddonIn] = Field(default_factory=list, max_length=30)
@@ -304,6 +305,11 @@ class ProductUpdateIn(BaseModel):
         if not value:
             raise ValueError('상품명을 입력해 주세요.')
         return value
+
+    @field_validator('description')
+    @classmethod
+    def strip_description(cls, value: str) -> str:
+        return (value or '').strip()
 
     @field_validator('image')
     @classmethod
@@ -1477,6 +1483,7 @@ def _save_product_payload(session: Session, product: Product, data: ProductUpdat
     product.name = data.name
     product.category_id = data.category_id
     product.active = data.active
+    product.description = data.description or ''
     if data.image is not None:
         product.image = data.image
     active_opts = replace_options(session, product, data.options)
@@ -1497,6 +1504,7 @@ def admin_create_product(data: ProductCreateIn, _: None = Depends(require_admin)
         category_id=data.category_id,
         name=data.name,
         option=data.options[0].label,
+        description=data.description or '',
         price=data.options[0].price,
         image=data.image or '',
         active=data.active,
