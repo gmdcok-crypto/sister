@@ -177,6 +177,11 @@ footer{display:grid;gap:16px;padding-top:36px;padding-bottom:40px;margin-top:40p
 .footer-links{display:flex;flex-wrap:wrap;gap:14px}
 .footer-links a{color:#c2410c;text-decoration:none;font-weight:700;font-size:14px}
 .footer-note{margin:0;color:#888;font-size:13px}
+.footer-business dl{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0}
+.footer-business dl>div{display:flex;gap:6px;align-items:baseline}
+.footer-business dt{font-size:12px;color:#8a7f78;font-weight:600}
+.footer-business dt::after{content:":"}
+.footer-business dd{margin:0;font-size:13px;color:#555}
 body.is-about main{max-width:none;padding:0}
 body.is-about header{max-width:1240px}
 body.is-about footer{max-width:1240px;padding-left:24px;padding-right:24px}
