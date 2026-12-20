@@ -29,6 +29,11 @@
       "id": 6,
       "name": "돼지고기",
       "image": "https://pub-236307febd5647328aae37b69df5373d.r2.dev/categories/pork.png"
+    },
+    {
+      "id": 7,
+      "name": "대량특가",
+      "image": ""
     }
   ],
   "products": [
