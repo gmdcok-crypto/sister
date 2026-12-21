@@ -1408,7 +1408,63 @@ async function init(){
     document.querySelector('#nav').innerHTML=[{id:0,name:'전체상품',image:allImage},...categories].map(navButton).join('');
     updateAccountUI();persist();cartRender();showView();
     await finishPayReturn();
+    if(!document.querySelector('#home-view')?.hidden) loadAndShowPopups();
   }catch(error){document.querySelector('#error').textContent=error.message}
+}
+
+let popupQueue=[];
+function todayKstIso(){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const g=t=>parts.find(p=>p.type===t)?.value||'';
+  return `${g('year')}-${g('month')}-${g('day')}`;
+}
+function safeLinkUrl(u){
+  const s=(u||'').trim();
+  if(!s) return '';
+  if(s.startsWith('/')||s.startsWith('#')||/^https?:\/\//i.test(s)) return s;
+  return '';
+}
+async function loadAndShowPopups(){
+  try{
+    const list=await request('/api/popups');
+    const today=todayKstIso();
+    popupQueue=(Array.isArray(list)?list:[]).filter(p=>localStorage.getItem(`unnine_popup_hide_${p.id}`)!==today);
+    if(popupQueue.length) showNextPopup();
+  }catch{}
+}
+function showNextPopup(){
+  let dlg=document.querySelector('#promo-popup');
+  if(!dlg){
+    dlg=document.createElement('dialog');
+    dlg.id='promo-popup';
+    dlg.className='promo-popup';
+    dlg.setAttribute('aria-label','알림');
+    document.body.appendChild(dlg);
+    dlg.addEventListener('click',e=>{
+      if(e.target===dlg){dlg.close();showNextPopup()}
+    });
+  }
+  const p=popupQueue.shift();
+  if(!p){if(dlg.open)dlg.close();return}
+  const href=safeLinkUrl(p.link_url);
+  const external=/^https?:\/\//i.test(href);
+  const linkBtn=href?`<a class="promo-popup-cta" href="${esc(href)}"${external?' target="_blank" rel="noopener"':''}>${esc(p.link_label||'자세히 보기')}</a>`:'';
+  dlg.innerHTML=`<div class="promo-popup-card">
+    ${p.image?`<div class="promo-popup-media">${href?`<a href="${esc(href)}"${external?' target="_blank" rel="noopener"':''}><img src="${esc(p.image)}" alt="${esc(p.title||'알림')}"></a>`:`<img src="${esc(p.image)}" alt="${esc(p.title||'알림')}">`}</div>`:''}
+    ${(p.title||p.body||linkBtn)?`<div class="promo-popup-body">${p.title?`<h2>${esc(p.title)}</h2>`:''}${p.body?`<p>${esc(p.body)}</p>`:''}${linkBtn}</div>`:''}
+    <div class="promo-popup-foot">
+      <button type="button" class="promo-popup-today" data-popup-today="${p.id}">오늘 하루 보지 않기</button>
+      <button type="button" class="promo-popup-close" data-popup-close>닫기</button>
+    </div>
+  </div>`;
+  dlg.querySelector('[data-popup-today]')?.addEventListener('click',()=>{
+    try{localStorage.setItem(`unnine_popup_hide_${p.id}`,todayKstIso())}catch{}
+    dlg.close();showNextPopup();
+  });
+  dlg.querySelector('[data-popup-close]')?.addEventListener('click',()=>{
+    dlg.close();showNextPopup();
+  });
+  if(!dlg.open) dlg.showModal();
 }
 
 function updateCategoryHint(){const nav=document.querySelector('#nav'),wrap=document.querySelector('.category-nav-wrap');if(!nav||!wrap||document.querySelector('#home-view').hidden)return;const more=nav.scrollWidth-nav.clientWidth-nav.scrollLeft>8;wrap.classList.toggle('has-more',more)}

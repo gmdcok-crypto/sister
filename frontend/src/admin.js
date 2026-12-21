@@ -19,6 +19,7 @@ let products = []
 let categories = []
 let orders = []
 let customers = []
+let popups = []
 let customerDetail = null
 let customerQuery = ''
 let tab = 'products'
@@ -63,6 +64,7 @@ app.innerHTML = `
         <button type="button" id="login">로그인</button>
         <button type="button" id="logout" class="secondary" hidden>로그아웃</button>
         <button type="button" id="new-product" class="secondary" hidden>새 상품 추가</button>
+        <button type="button" id="new-popup" class="secondary" hidden>새 팝업 추가</button>
         <a href="/">쇼핑몰로</a>
       </div>
     </div>
@@ -70,11 +72,13 @@ app.innerHTML = `
       <button type="button" class="tab is-active" data-tab="products">상품</button>
       <button type="button" class="tab" data-tab="orders">주문</button>
       <button type="button" class="tab" data-tab="customers">고객</button>
+      <button type="button" class="tab" data-tab="popups">팝업</button>
     </nav>
     <p class="status" id="status">관리자 키를 입력한 뒤 로그인하세요.</p>
     <div id="panel-products" class="panel list"></div>
     <div id="panel-orders" class="panel order-list is-hidden" hidden></div>
     <div id="panel-customers" class="panel customer-panel is-hidden" hidden></div>
+    <div id="panel-popups" class="panel list is-hidden" hidden></div>
   </div>
 `
 
@@ -424,11 +428,12 @@ function providerLabel(p) {
 }
 
 function setTab(next) {
-  tab = ['products', 'orders', 'customers'].includes(next) ? next : 'products'
+  tab = ['products', 'orders', 'customers', 'popups'].includes(next) ? next : 'products'
   const panels = {
     products: document.querySelector('#panel-products'),
     orders: document.querySelector('#panel-orders'),
     customers: document.querySelector('#panel-customers'),
+    popups: document.querySelector('#panel-popups'),
   }
   document.querySelectorAll('.tab').forEach((el) => el.classList.toggle('is-active', el.dataset.tab === tab))
   Object.entries(panels).forEach(([name, el]) => {
@@ -438,7 +443,8 @@ function setTab(next) {
     el.style.display = on ? '' : 'none'
   })
   document.querySelector('#new-product').hidden = tab !== 'products' || !categories.length
-  const titles = { products: '상품 관리', orders: '주문 관리', customers: '고객 관리' }
+  document.querySelector('#new-popup').hidden = tab !== 'popups' || !adminKey
+  const titles = { products: '상품 관리', orders: '주문 관리', customers: '고객 관리', popups: '팝업 관리' }
   document.querySelector('#page-title').textContent = titles[tab]
   if (tab === 'products') updateProductStatus()
   if (tab === 'orders') {
@@ -448,6 +454,11 @@ function setTab(next) {
   if (tab === 'customers') {
     renderCustomers()
     setStatus(`고객 ${customers.length}명`)
+  }
+  if (tab === 'popups') {
+    renderPopups()
+    const activeCount = popups.filter((p) => p.id !== 'new' && p.active).length
+    setStatus(`팝업 ${popups.filter((p) => p.id !== 'new').length}개 · 노출중 ${activeCount}개`)
   }
 }
 
@@ -733,6 +744,8 @@ function updateAuthUI(loggedIn) {
   }
   if (tabs) tabs.hidden = !loggedIn
   if (newProduct && !loggedIn) newProduct.hidden = true
+  const newPopup = document.querySelector('#new-popup')
+  if (newPopup && !loggedIn) newPopup.hidden = true
 }
 
 function clearAdminSession() {
@@ -742,6 +755,7 @@ function clearAdminSession() {
   categories = []
   orders = []
   customers = []
+  popups = []
   customerDetail = null
   customerQuery = ''
   productCategoryId = 0
@@ -757,6 +771,7 @@ function clearAdminSession() {
   document.querySelector('#panel-products').innerHTML = ''
   document.querySelector('#panel-orders').innerHTML = ''
   document.querySelector('#panel-customers').innerHTML = ''
+  document.querySelector('#panel-popups').innerHTML = ''
   updateAuthUI(false)
   document.querySelector('#page-title').textContent = '관리자'
   setStatus('관리자 키를 입력한 뒤 로그인하세요.')
@@ -786,21 +801,24 @@ async function load() {
       request('/api/categories'),
       request('/api/admin/products'),
     ])
-    await Promise.all([loadOrders({ keepOpen: false }), loadCustomers()])
+    await Promise.all([loadOrders({ keepOpen: false }), loadCustomers(), loadPopups()])
     updateAuthUI(true)
     renderProducts()
     renderCustomers()
+    renderPopups()
     setTab(tab)
   } catch (error) {
     products = []
     orders = []
     customers = []
+    popups = []
     localStorage.removeItem(KEY)
     adminKey = ''
     updateAuthUI(false)
     document.querySelector('#panel-products').innerHTML = ''
     document.querySelector('#panel-orders').innerHTML = ''
     document.querySelector('#panel-customers').innerHTML = ''
+    document.querySelector('#panel-popups').innerHTML = ''
     setStatus(error.message || '로그인에 실패했습니다. 키를 확인해 주세요.', true)
   }
 }
@@ -1205,6 +1223,226 @@ document.querySelector('#panel-customers').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || e.target.id !== 'customer-q') return
   e.preventDefault()
   document.querySelector('[data-search-customers]')?.click()
+})
+
+function blankPopup() {
+  return {
+    id: 'new',
+    title: '',
+    body: '',
+    image: '',
+    link_url: '',
+    link_label: '',
+    active: true,
+    starts_at: '',
+    ends_at: '',
+    position: 0,
+  }
+}
+
+async function loadPopups() {
+  popups = await request('/api/admin/popups')
+}
+
+function popupCard(p) {
+  const isNew = p.id === 'new'
+  const thumb = p.image
+    ? `<img src="${esc(p.image)}" alt="" id="popup-preview-${p.id}" style="width:100%;max-height:180px;object-fit:contain;border-radius:10px;background:#faf7f4">`
+    : `<div class="thumb-placeholder" id="popup-preview-${p.id}">이미지 없음</div>`
+  const imgArea = isNew
+    ? `<div class="thumb-col"><div class="thumb-placeholder">저장 후<br>이미지 업로드</div></div>`
+    : `<div class="thumb-col">
+        ${thumb}
+        <label class="upload">이미지 변경<input type="file" accept="image/jpeg,image/png,image/webp" data-popup-upload="${p.id}" hidden></label>
+        ${p.image ? `<button type="button" class="secondary" data-popup-clear-img="${p.id}">이미지 제거</button>` : ''}
+      </div>`
+  return `
+    <article class="card" data-popup-id="${p.id}">
+      ${imgArea}
+      <div>
+        <div class="row">
+          <label>제목<input data-pfield="title" value="${esc(p.title)}" placeholder="예: 설 연휴 배송 안내 / 대량특가 행사"></label>
+          <label>노출
+            <select data-pfield="active">
+              <option value="true" ${p.active !== false ? 'selected' : ''}>노출중</option>
+              <option value="false" ${p.active === false ? 'selected' : ''}>숨김</option>
+            </select>
+          </label>
+          <label>순서<input type="number" min="0" max="9999" data-pfield="position" value="${Number(p.position || 0)}"></label>
+        </div>
+        <div class="row">
+          <label>시작일 (선택)<input type="date" data-pfield="starts_at" value="${esc(p.starts_at || '')}"></label>
+          <label>종료일 (선택)<input type="date" data-pfield="ends_at" value="${esc(p.ends_at || '')}"></label>
+        </div>
+        <label class="block-label">내용
+          <textarea data-pfield="body" rows="5" maxlength="3000" placeholder="행사 안내, 배송 휴무 공지 등 팝업에 표시할 내용을 입력하세요.">${esc(p.body || '')}</textarea>
+        </label>
+        <div class="row">
+          <label>이동 링크 (선택)<input data-pfield="link_url" value="${esc(p.link_url || '')}" placeholder="예: /#/product/1 또는 https://..."></label>
+          <label>링크 버튼 문구 (선택)<input data-pfield="link_label" value="${esc(p.link_label || '')}" placeholder="예: 자세히 보기"></label>
+        </div>
+        <div class="actions">
+          <button type="button" data-popup-save="${p.id}">${isNew ? '등록' : '저장'}</button>
+          ${isNew
+            ? `<button type="button" class="secondary" data-popup-cancel="new">취소</button>`
+            : `<button type="button" class="secondary" data-popup-delete="${p.id}">삭제</button>`}
+          <span class="msg" data-pmsg hidden></span>
+        </div>
+      </div>
+    </article>
+  `
+}
+
+function renderPopups() {
+  const panel = document.querySelector('#panel-popups')
+  if (!panel) return
+  if (!popups.length) {
+    panel.innerHTML = `<div class="card"><div><p class="muted">등록된 팝업이 없습니다. 상단의 <strong>새 팝업 추가</strong> 버튼으로 행사나 알림 팝업을 만들어 보세요.</p></div></div>`
+    return
+  }
+  panel.innerHTML = popups.map(popupCard).join('')
+}
+
+document.querySelector('#new-popup').onclick = () => {
+  setTab('popups')
+  if (!popups.some((p) => p.id === 'new')) {
+    popups.unshift(blankPopup())
+  }
+  renderPopups()
+  document.querySelector('[data-popup-id="new"] [data-pfield="title"]')?.focus()
+}
+
+document.querySelector('#panel-popups').addEventListener('click', async (e) => {
+  if (e.target.closest('[data-popup-cancel]')) {
+    popups = popups.filter((p) => p.id !== 'new')
+    renderPopups()
+    return
+  }
+  const clearImgBtn = e.target.closest('[data-popup-clear-img]')
+  if (clearImgBtn) {
+    const id = Number(clearImgBtn.dataset.popupClearImg)
+    const p = popups.find((x) => x.id === id)
+    if (!p) return
+    try {
+      const updated = await request(`/api/admin/popups/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...p, image: '' }),
+      })
+      const idx = popups.findIndex((x) => x.id === id)
+      if (idx >= 0) popups[idx] = updated
+      renderPopups()
+    } catch (error) {
+      setStatus(error.message, true)
+    }
+    return
+  }
+  const delBtn = e.target.closest('[data-popup-delete]')
+  if (delBtn) {
+    const id = Number(delBtn.dataset.popupDelete)
+    if (!confirm('이 팝업을 삭제할까요?')) return
+    try {
+      await request(`/api/admin/popups/${id}`, { method: 'DELETE' })
+      popups = popups.filter((x) => x.id !== id)
+      renderPopups()
+      const activeCount = popups.filter((p) => p.id !== 'new' && p.active).length
+      setStatus(`팝업 ${popups.filter((p) => p.id !== 'new').length}개 · 노출중 ${activeCount}개`)
+    } catch (error) {
+      setStatus(error.message, true)
+    }
+    return
+  }
+  const saveBtn = e.target.closest('[data-popup-save]')
+  if (!saveBtn) return
+  const cardEl = saveBtn.closest('.card')
+  const rawId = saveBtn.dataset.popupSave
+  const isNew = rawId === 'new'
+  const msg = cardEl.querySelector('[data-pmsg]')
+  const body = {
+    title: cardEl.querySelector('[data-pfield="title"]').value.trim(),
+    body: cardEl.querySelector('[data-pfield="body"]').value.trim(),
+    link_url: cardEl.querySelector('[data-pfield="link_url"]').value.trim(),
+    link_label: cardEl.querySelector('[data-pfield="link_label"]').value.trim(),
+    active: cardEl.querySelector('[data-pfield="active"]').value === 'true',
+    starts_at: cardEl.querySelector('[data-pfield="starts_at"]').value.trim(),
+    ends_at: cardEl.querySelector('[data-pfield="ends_at"]').value.trim(),
+    position: Number(cardEl.querySelector('[data-pfield="position"]').value || 0),
+  }
+  if (!body.title && !body.body) {
+    const existing = !isNew ? popups.find((x) => x.id === Number(rawId)) : null
+    if (!existing?.image) {
+      msg.hidden = false
+      msg.className = 'err'
+      msg.textContent = '제목 또는 내용을 입력해 주세요.'
+      return
+    }
+  }
+  if (body.starts_at && body.ends_at && body.starts_at > body.ends_at) {
+    msg.hidden = false
+    msg.className = 'err'
+    msg.textContent = '종료일이 시작일보다 빠를 수 없습니다.'
+    return
+  }
+  saveBtn.disabled = true
+  msg.hidden = false
+  msg.className = 'msg'
+  msg.textContent = isNew ? '등록 중…' : '저장 중…'
+  try {
+    const updated = await request(isNew ? '/api/admin/popups' : `/api/admin/popups/${rawId}`, {
+      method: isNew ? 'POST' : 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (isNew) {
+      popups = [updated, ...popups.filter((x) => x.id !== 'new')]
+    } else {
+      const idx = popups.findIndex((x) => x.id === Number(rawId))
+      if (idx >= 0) popups[idx] = updated
+    }
+    renderPopups()
+    const freshMsg = document.querySelector(`[data-popup-id="${updated.id}"] [data-pmsg]`)
+    if (freshMsg) {
+      freshMsg.hidden = false
+      freshMsg.className = 'msg'
+      freshMsg.textContent = isNew ? '등록됨 · 이제 이미지를 추가할 수 있습니다' : '저장됨'
+    }
+    const activeCount = popups.filter((p) => p.id !== 'new' && p.active).length
+    setStatus(`팝업 ${popups.filter((p) => p.id !== 'new').length}개 · 노출중 ${activeCount}개`)
+  } catch (error) {
+    msg.className = 'err'
+    msg.textContent = error.message
+    saveBtn.disabled = false
+  }
+})
+
+document.querySelector('#panel-popups').addEventListener('change', async (e) => {
+  const input = e.target.closest('[data-popup-upload]')
+  if (!input || !input.files?.[0]) return
+  const popupId = Number(input.dataset.popupUpload)
+  const file = input.files[0]
+  const msg = input.closest('.card').querySelector('[data-pmsg]')
+  const form = new FormData()
+  form.append('file', file)
+  msg.hidden = false
+  msg.className = 'msg'
+  msg.textContent = '이미지 업로드 중…'
+  try {
+    const result = await request(`/api/admin/popups/${popupId}/image`, { method: 'POST', body: form })
+    const idx = popups.findIndex((x) => x.id === popupId)
+    if (idx >= 0) popups[idx].image = result.image
+    renderPopups()
+    const freshMsg = document.querySelector(`[data-popup-id="${popupId}"] [data-pmsg]`)
+    if (freshMsg) {
+      freshMsg.hidden = false
+      freshMsg.className = 'msg'
+      freshMsg.textContent = '이미지 반영됨'
+    }
+  } catch (error) {
+    msg.className = 'err'
+    msg.textContent = error.message
+  } finally {
+    input.value = ''
+  }
 })
 
 updateAuthUI(false)

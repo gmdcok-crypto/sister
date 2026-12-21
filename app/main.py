@@ -190,6 +190,21 @@ class OrderItem(Base):
     unit_price: Mapped[int] = mapped_column(Integer)
 
 
+class Popup(Base):
+    __tablename__ = 'popups'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), default='')
+    body: Mapped[str] = mapped_column(Text, default='')
+    image: Mapped[str] = mapped_column(String(500), default='')
+    link_url: Mapped[str] = mapped_column(String(500), default='')
+    link_label: Mapped[str] = mapped_column(String(80), default='')
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    starts_at: Mapped[str] = mapped_column(String(10), default='')
+    ends_at: Mapped[str] = mapped_column(String(10), default='')
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
 class OrderItemAddon(Base):
     __tablename__ = 'order_item_addons'
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -1558,5 +1573,170 @@ async def admin_upload_image(
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f'이미지 업로드에 실패했습니다. ({exc})') from exc
     product.image = url
+    session.commit()
+    return {'image': url}
+
+
+class PopupIn(BaseModel):
+    title: str = Field(default='', max_length=200)
+    body: str = Field(default='', max_length=3000)
+    image: Optional[str] = Field(default=None, max_length=500)
+    link_url: str = Field(default='', max_length=500)
+    link_label: str = Field(default='', max_length=80)
+    active: bool = True
+    starts_at: str = Field(default='', max_length=10)
+    ends_at: str = Field(default='', max_length=10)
+    position: int = Field(default=0, ge=0, le=9999)
+
+    @field_validator('title', 'body', 'link_url', 'link_label', 'starts_at', 'ends_at')
+    @classmethod
+    def strip_text(cls, value: str) -> str:
+        return (value or '').strip()
+
+    @field_validator('starts_at', 'ends_at')
+    @classmethod
+    def check_date(cls, value: str) -> str:
+        if value and not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+            raise ValueError('날짜는 YYYY-MM-DD 형식이어야 합니다.')
+        return value
+
+    @field_validator('image')
+    @classmethod
+    def strip_popup_image(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        return value.strip()
+
+
+def serialize_popup(p: Popup) -> dict:
+    return {
+        'id': p.id,
+        'title': p.title or '',
+        'body': p.body or '',
+        'image': p.image or '',
+        'link_url': p.link_url or '',
+        'link_label': p.link_label or '',
+        'active': bool(p.active),
+        'starts_at': p.starts_at or '',
+        'ends_at': p.ends_at or '',
+        'position': int(p.position or 0),
+    }
+
+
+def _kst_today_iso() -> str:
+    return datetime.now(timezone(timedelta(hours=9))).strftime('%Y-%m-%d')
+
+
+@app.get('/api/popups')
+def list_public_popups(session: Session = Depends(db)):
+    today = _kst_today_iso()
+    rows = session.scalars(
+        select(Popup).where(Popup.active == True).order_by(Popup.position, Popup.id.desc())  # noqa: E712
+    ).all()
+    visible = []
+    for p in rows:
+        if p.starts_at and today < p.starts_at:
+            continue
+        if p.ends_at and today > p.ends_at:
+            continue
+        if not (p.title or p.body or p.image):
+            continue
+        visible.append(serialize_popup(p))
+    return visible
+
+
+@app.get('/api/admin/popups')
+def admin_list_popups(_: None = Depends(require_admin), session: Session = Depends(db)):
+    rows = session.scalars(select(Popup).order_by(Popup.position, Popup.id.desc())).all()
+    return [serialize_popup(p) for p in rows]
+
+
+@app.post('/api/admin/popups', status_code=201)
+def admin_create_popup(data: PopupIn, _: None = Depends(require_admin), session: Session = Depends(db)):
+    if not (data.title or data.body or (data.image or '')):
+        raise HTTPException(422, '제목, 내용 또는 이미지 중 하나 이상 입력해 주세요.')
+    if data.starts_at and data.ends_at and data.starts_at > data.ends_at:
+        raise HTTPException(422, '종료일이 시작일보다 빠를 수 없습니다.')
+    p = Popup(
+        title=data.title,
+        body=data.body,
+        image=data.image or '',
+        link_url=data.link_url,
+        link_label=data.link_label,
+        active=data.active,
+        starts_at=data.starts_at,
+        ends_at=data.ends_at,
+        position=data.position,
+    )
+    session.add(p)
+    session.commit()
+    session.refresh(p)
+    return serialize_popup(p)
+
+
+@app.put('/api/admin/popups/{popup_id}')
+def admin_update_popup(
+    popup_id: int,
+    data: PopupIn,
+    _: None = Depends(require_admin),
+    session: Session = Depends(db),
+):
+    p = session.get(Popup, popup_id)
+    if not p:
+        raise HTTPException(404, '팝업을 찾을 수 없습니다.')
+    if data.starts_at and data.ends_at and data.starts_at > data.ends_at:
+        raise HTTPException(422, '종료일이 시작일보다 빠를 수 없습니다.')
+    p.title = data.title
+    p.body = data.body
+    if data.image is not None:
+        p.image = data.image
+    p.link_url = data.link_url
+    p.link_label = data.link_label
+    p.active = data.active
+    p.starts_at = data.starts_at
+    p.ends_at = data.ends_at
+    p.position = data.position
+    session.commit()
+    return serialize_popup(p)
+
+
+@app.delete('/api/admin/popups/{popup_id}', status_code=204)
+def admin_delete_popup(popup_id: int, _: None = Depends(require_admin), session: Session = Depends(db)):
+    p = session.get(Popup, popup_id)
+    if not p:
+        raise HTTPException(404, '팝업을 찾을 수 없습니다.')
+    session.delete(p)
+    session.commit()
+
+
+@app.post('/api/admin/popups/{popup_id}/image')
+async def admin_upload_popup_image(
+    popup_id: int,
+    file: UploadFile = File(...),
+    _: None = Depends(require_admin),
+    session: Session = Depends(db),
+):
+    p = session.get(Popup, popup_id)
+    if not p:
+        raise HTTPException(404, '팝업을 찾을 수 없습니다.')
+    content_type = (file.content_type or '').split(';')[0].strip().lower()
+    if content_type not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(422, 'JPEG, PNG, WebP 이미지만 업로드할 수 있습니다.')
+    data = await file.read()
+    if not data:
+        raise HTTPException(422, '빈 파일입니다.')
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(422, '이미지 용량은 5MB 이하여야 합니다.')
+    try:
+        from .storage import upload_bytes
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(503, f'이미지 저장소 설정을 확인해 주세요. ({exc})') from exc
+    ext = ALLOWED_IMAGE_TYPES[content_type]
+    key = f'popups/admin/{popup_id}-{uuid.uuid4().hex}{ext}'
+    try:
+        url = upload_bytes(data, key, content_type)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f'이미지 업로드에 실패했습니다. ({exc})') from exc
+    p.image = url
     session.commit()
     return {'image': url}
