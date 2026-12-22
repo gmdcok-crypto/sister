@@ -900,6 +900,121 @@ def auth_social_start(provider: str):
     raise HTTPException(404, '지원하지 않는 로그인입니다.')
 
 
+class SocialCallbackIn(BaseModel):
+    code: str = Field(min_length=1, max_length=2000)
+    state: str = Field(default='', max_length=200)
+
+
+def _http_json(url: str, *, data: Optional[dict] = None, headers: Optional[dict] = None) -> dict:
+    from urllib.request import Request, urlopen
+    from urllib.error import HTTPError, URLError
+
+    encoded = urlencode(data).encode('utf-8') if data is not None else None
+    req_headers = {'Accept': 'application/json', **(headers or {})}
+    if encoded is not None:
+        req_headers.setdefault('Content-Type', 'application/x-www-form-urlencoded;charset=utf-8')
+    req = Request(url, data=encoded, headers=req_headers, method='POST' if encoded is not None else 'GET')
+    try:
+        with urlopen(req, timeout=10) as resp:
+            return json.loads(resp.read().decode('utf-8'))
+    except (HTTPError, URLError, ValueError) as exc:
+        raise HTTPException(502, f'소셜 로그인 통신에 실패했습니다. ({exc})') from exc
+
+
+def _normalize_social_phone(raw: str) -> str:
+    s = (raw or '').strip()
+    if s.startswith('+82'):
+        s = '0' + s[3:].strip()
+    return re.sub(r'[^0-9-]', '', s)[:30]
+
+
+@app.post('/api/auth/social/{provider}/callback')
+def auth_social_callback(provider: str, data: SocialCallbackIn, session: Session = Depends(db)):
+    provider = provider.lower()
+    if provider == 'kakao':
+        if not (settings.kakao_rest_api_key and settings.kakao_redirect_uri):
+            raise HTTPException(503, '카카오 로그인은 앱 키 설정 후 사용할 수 있습니다.')
+        token_res = _http_json(
+            'https://kauth.kakao.com/oauth/token',
+            data={
+                'grant_type': 'authorization_code',
+                'client_id': settings.kakao_rest_api_key,
+                'redirect_uri': settings.kakao_redirect_uri,
+                'code': data.code,
+            },
+        )
+        access_token = token_res.get('access_token')
+        if not access_token:
+            raise HTTPException(401, '카카오 인증 토큰을 받지 못했습니다.')
+        profile = _http_json(
+            'https://kapi.kakao.com/v2/user/me',
+            headers={'Authorization': f'Bearer {access_token}'},
+        )
+        provider_id = str(profile.get('id') or '').strip()
+        if not provider_id:
+            raise HTTPException(401, '카카오 사용자 정보를 확인할 수 없습니다.')
+        account = profile.get('kakao_account') or {}
+        prof = account.get('profile') or {}
+        props = profile.get('properties') or {}
+        name = (account.get('name') or prof.get('nickname') or props.get('nickname') or '카카오회원').strip()[:100]
+        phone = _normalize_social_phone(account.get('phone_number') or '')
+    elif provider == 'naver':
+        if not (settings.naver_client_id and settings.naver_client_secret and settings.naver_redirect_uri):
+            raise HTTPException(503, '네이버 로그인은 앱 키 설정 후 사용할 수 있습니다.')
+        token_res = _http_json(
+            'https://nid.naver.com/oauth2.0/token',
+            data={
+                'grant_type': 'authorization_code',
+                'client_id': settings.naver_client_id,
+                'client_secret': settings.naver_client_secret,
+                'code': data.code,
+                'state': data.state,
+            },
+        )
+        access_token = token_res.get('access_token')
+        if not access_token:
+            raise HTTPException(401, '네이버 인증 토큰을 받지 못했습니다.')
+        profile = _http_json(
+            'https://openapi.naver.com/v1/nid/me',
+            headers={'Authorization': f'Bearer {access_token}'},
+        )
+        resp = profile.get('response') or {}
+        provider_id = str(resp.get('id') or '').strip()
+        if not provider_id:
+            raise HTTPException(401, '네이버 사용자 정보를 확인할 수 없습니다.')
+        name = (resp.get('name') or resp.get('nickname') or '네이버회원').strip()[:100]
+        phone = _normalize_social_phone(resp.get('mobile') or '')
+    else:
+        raise HTTPException(404, '지원하지 않는 로그인입니다.')
+
+    uname = f'{provider}_{hashlib.sha256(provider_id.encode()).hexdigest()[:24]}'
+    user = session.scalar(select(User).where(User.username == uname))
+    if user:
+        if user.blocked:
+            raise HTTPException(403, '이용이 제한된 계정입니다. 고객센터에 문의해 주세요.')
+        changed = False
+        if name and not user.name:
+            user.name = name
+            changed = True
+        if phone and not user.phone:
+            user.phone = phone
+            changed = True
+        if changed:
+            session.commit()
+    else:
+        user = User(
+            username=uname,
+            password_hash='',
+            name=name,
+            phone=phone,
+            provider=provider,
+        )
+        session.add(user)
+        session.commit()
+        session.refresh(user)
+    return create_login_session(session, user)
+
+
 @app.get('/api/products', response_model=List[ProductOut])
 def products(category_id: Optional[int] = None, q: str = '', session: Session = Depends(db)):
     stmt = select(Product).where(Product.active == True)

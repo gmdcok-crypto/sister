@@ -1507,6 +1507,7 @@ async function init(){
     if(getToken()){
       try{authUser=await request('/api/auth/me')}catch{clearAuth()}
     }
+    await finishSocialReturn();
     cart=cart.map(x=>{const p=products.find(p=>p.id===x.id);if(!p)return null;const optionId=x.optionId??opts(p)[0].id;const addonIds=(x.addonIds||[]).filter(id=>addonsFor(p,optionId).some(a=>a.id===id));return {id:x.id,optionId,addonIds,quantity:x.quantity}}).filter(Boolean);
     document.querySelector('#nav').innerHTML=[{id:0,name:'전체상품',image:allImage},...categories].map(navButton).join('');
     updateAccountUI();persist();cartRender();showView();
@@ -1516,6 +1517,33 @@ async function init(){
 }
 
 let popupQueue=[];
+async function finishSocialReturn(){
+  const m=location.pathname.match(/^\/oauth\/(kakao|naver)\/?$/i);
+  if(!m) return;
+  const provider=m[1].toLowerCase();
+  const params=new URLSearchParams(location.search);
+  const code=params.get('code');
+  const state=params.get('state')||'';
+  const err=params.get('error');
+  history.replaceState(null,'','/#/');
+  if(err||!code){
+    location.hash='#/login';
+    return;
+  }
+  try{
+    const res=await request(`/api/auth/social/${provider}/callback`,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({code,state}),
+    });
+    if(res?.token){
+      saveAuth(res);
+    }
+  }catch(e){
+    alert(e.message||'소셜 로그인에 실패했습니다.');
+    location.hash='#/login';
+  }
+}
 function todayKstIso(){
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
   const g=t=>parts.find(p=>p.type===t)?.value||'';
