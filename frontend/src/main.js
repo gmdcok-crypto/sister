@@ -37,7 +37,7 @@ async function request(path,options={}){
 
 const LOGO='https://pub-236307febd5647328aae37b69df5373d.r2.dev/brand/unnine-logo-transparent.webp?v=1';
 const FACILITY={
-  exterior:'https://pub-236307febd5647328aae37b69df5373d.r2.dev/facility/exterior.webp',
+  exterior:'https://pub-236307febd5647328aae37b69df5373d.r2.dev/facility/exterior.webp?v=2',
   signage:'https://pub-236307febd5647328aae37b69df5373d.r2.dev/facility/signage.webp',
   hall:'https://pub-236307febd5647328aae37b69df5373d.r2.dev/facility/hall.webp?v=2',
   freezer:'https://pub-236307febd5647328aae37b69df5373d.r2.dev/facility/freezer.webp',
