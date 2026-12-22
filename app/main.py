@@ -1,3 +1,4 @@
+import math
 import secrets
 import json
 import uuid
@@ -84,6 +85,8 @@ class Product(Base):
     price: Mapped[int] = mapped_column(Integer)
     image: Mapped[str] = mapped_column(String(500))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    shipping_fee: Mapped[int] = mapped_column(Integer, default=3500)
+    shipping_unit_kg: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class ProductOption(Base):
@@ -158,6 +161,7 @@ class Order(Base):
     address: Mapped[str] = mapped_column(String(500))
     tracking_number: Mapped[str] = mapped_column(String(20), default='')
     payment_id: Mapped[str] = mapped_column(String(80), default='')
+    shipping_fee: Mapped[int] = mapped_column(Integer, default=0)
     total: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(40), default='pending_payment')
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
@@ -177,6 +181,60 @@ def order_display_name(resolved: list) -> str:
     first = resolved[0][0].name
     extra = len(resolved) - 1
     return f'{first} 외 {extra}건' if extra else first
+
+
+JEJU_SHIPPING_SURCHARGE = 6000
+ISLAND_SHIPPING_SURCHARGE = 8000
+ISLAND_ADDRESS_KEYWORDS = (
+    '울릉', '신안군', '완도군', '진도군', '옹진군', '흑산', '백령', '연평',
+    '대청면', '소청', '거문', '추자', '우도면', '마라도', '비양도', '가파도',
+    '욕지면', '사량면', '한산면', '교동면', '삼산면', '서도면',
+)
+
+
+def parse_weight_kg(label: str) -> float:
+    text = (label or '').replace(',', '').lower()
+    matches = re.findall(r'(\d+(?:\.\d+)?)\s*(kg|g)\b', text)
+    if not matches:
+        return 0.0
+    def to_kg(num: str, unit: str) -> float:
+        val = float(num)
+        return val if unit == 'kg' else val / 1000.0
+    if '+' in text:
+        return sum(to_kg(n, u) for n, u in matches)
+    n, u = matches[-1]
+    return to_kg(n, u)
+
+
+def regional_shipping_surcharge(address: str) -> tuple[int, str]:
+    addr = (address or '').strip()
+    if any(k in addr for k in ISLAND_ADDRESS_KEYWORDS):
+        return ISLAND_SHIPPING_SURCHARGE, '도서산간'
+    if '제주' in addr:
+        return JEJU_SHIPPING_SURCHARGE, '제주'
+    return 0, ''
+
+
+def calculate_shipping_fee(resolved_lines: list, address: str) -> int:
+    paid = [
+        (p, label, qty)
+        for p, label, _unit, qty, _addons in resolved_lines
+        if (p.shipping_fee if p.shipping_fee is not None else 3500) > 0
+    ]
+    if not paid:
+        base_shipping = 0
+    else:
+        max_base = max(int(p.shipping_fee if p.shipping_fee is not None else 3500) for p, _, _ in paid)
+        unit_kgs = [int(p.shipping_unit_kg or 0) for p, _, _ in paid if int(p.shipping_unit_kg or 0) > 0]
+        if unit_kgs:
+            unit_kg = min(unit_kgs)
+            total_weight = sum(parse_weight_kg(label) * qty for _, label, qty in paid)
+            boxes = max(1, math.ceil(total_weight / unit_kg)) if total_weight > 0 else 1
+        else:
+            boxes = 1
+        base_shipping = boxes * max_base
+    extra, _ = regional_shipping_surcharge(address)
+    return base_shipping + extra
 
 
 class OrderItem(Base):
@@ -241,6 +299,8 @@ class ProductOut(BaseModel):
     description: str = ''
     price: int
     image: str
+    shipping_fee: int = 3500
+    shipping_unit_kg: int = 0
     options: List[OptionOut] = []
     addons: List[AddonOut] = []
     model_config = ConfigDict(from_attributes=True)
@@ -309,6 +369,8 @@ class ProductUpdateIn(BaseModel):
     category_id: int = Field(gt=0)
     active: bool = True
     description: str = Field(default='', max_length=5000)
+    shipping_fee: int = Field(default=3500, ge=0, le=100000)
+    shipping_unit_kg: int = Field(default=0, ge=0, le=1000)
     image: Optional[str] = Field(default=None, max_length=500)
     options: List[OptionIn] = Field(min_length=1, max_length=80)
     addons: List[AddonIn] = Field(default_factory=list, max_length=30)
@@ -482,6 +544,8 @@ def serialize_product(session: Session, product: Product) -> ProductOut:
         description=product.description or '',
         price=price,
         image=product.image,
+        shipping_fee=int(product.shipping_fee if product.shipping_fee is not None else 3500),
+        shipping_unit_kg=int(product.shipping_unit_kg or 0),
         options=opts_out,
         addons=serialize_addons(session, product.id),
     )
@@ -918,6 +982,9 @@ def order(data: OrderIn, session: Session = Depends(db), user: Optional[User] = 
         total += unit_price * line.quantity
         resolved.append((p, label, unit_price, line.quantity, addon_rows))
 
+    shipping_fee = calculate_shipping_fee(resolved, data.address.strip())
+    total += shipping_fee
+
     order_id = secrets.token_urlsafe(24)
     payment_id = new_payment_id_for(order_id)
     receipt = Order(
@@ -927,6 +994,7 @@ def order(data: OrderIn, session: Session = Depends(db), user: Optional[User] = 
         phone=data.phone,
         address=data.address.strip(),
         payment_id=payment_id,
+        shipping_fee=shipping_fee,
         total=total,
     )
     if not receipt.customer_name or len(receipt.address) < 5:
@@ -1499,6 +1567,8 @@ def _save_product_payload(session: Session, product: Product, data: ProductUpdat
     product.category_id = data.category_id
     product.active = data.active
     product.description = data.description or ''
+    product.shipping_fee = int(data.shipping_fee)
+    product.shipping_unit_kg = int(data.shipping_unit_kg)
     if data.image is not None:
         product.image = data.image
     active_opts = replace_options(session, product, data.options)
@@ -1523,6 +1593,8 @@ def admin_create_product(data: ProductCreateIn, _: None = Depends(require_admin)
         price=data.options[0].price,
         image=data.image or '',
         active=data.active,
+        shipping_fee=int(data.shipping_fee),
+        shipping_unit_kg=int(data.shipping_unit_kg),
     )
     session.add(product)
     session.flush()

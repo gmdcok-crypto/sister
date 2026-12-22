@@ -9,6 +9,7 @@ dialog::backdrop{background:#0007}
 .card-option{margin:0 0 8px;color:#666;font-size:14px}
 .card-desc{margin:0 0 8px;color:#666;font-size:14px;line-height:1.45}
 .detail-desc{margin:0 0 14px;color:#444;font-size:15px;line-height:1.7;white-space:pre-wrap;word-break:keep-all}
+.detail-shipping{margin:0 0 14px;font-size:13px;color:#7a4b3a;background:#fff7f3;border:1px solid #ffded2;border-radius:10px;padding:8px 12px}
 .product-view{padding:12px 0 48px}
 .detail-back{background:transparent;color:#555;padding:8px 0;margin-bottom:12px}
 .detail-grid{display:grid;grid-template-columns:1.05fr 1fr;gap:36px;align-items:start}

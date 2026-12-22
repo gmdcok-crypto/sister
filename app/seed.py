@@ -207,6 +207,24 @@ def ensure_product_options(session):
         )
 
 
+def ensure_shipping_columns():
+    _add_column_if_missing(
+        'products',
+        'shipping_fee',
+        'ALTER TABLE products ADD COLUMN shipping_fee INTEGER NOT NULL DEFAULT 3500',
+    )
+    _add_column_if_missing(
+        'products',
+        'shipping_unit_kg',
+        'ALTER TABLE products ADD COLUMN shipping_unit_kg INTEGER NOT NULL DEFAULT 0',
+    )
+    _add_column_if_missing(
+        'orders',
+        'shipping_fee',
+        'ALTER TABLE orders ADD COLUMN shipping_fee INTEGER NOT NULL DEFAULT 0',
+    )
+
+
 def main():
     Base.metadata.create_all(engine)
     ensure_category_image_column()
@@ -216,6 +234,7 @@ def main():
     ensure_order_payment_id_column()
     ensure_product_description_column()
     ensure_user_admin_columns()
+    ensure_shipping_columns()
     catalog = json.loads((Path(__file__).parents[1] / 'catalog.json').read_text(encoding='utf-8'))
     with SessionLocal() as session:
         for row in category_rows(catalog):

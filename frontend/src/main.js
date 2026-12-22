@@ -319,6 +319,67 @@ function shortDesc(text, max=72){
 
 function renderGrid(){const filtered=products.filter(p=>(!selected||p.category_id===selected)&&p.name.includes(search));document.querySelector('#title').textContent=categories.find(c=>c.id===selected)?.name||'전체상품';document.querySelector('#results').textContent=filtered.length+'개 상품';document.querySelector('#grid').innerHTML=filtered.length?filtered.map(p=>{const first=opts(p)[0];const moreOptions=opts(p).length>1;const morePrice=moreOptions||(p.addons||[]).length;const optionLine=first.label&&first.label!=='기본'?`<p class="card-option">${esc(first.label)}${moreOptions?' 외':''}</p>`:'';const blurb=shortDesc(p.description);return `<article class="product-card" data-open-product="${p.id}" tabindex="0" role="link" aria-label="${esc(p.name)} 상세 보기">${image(p)}<h3>${esc(p.name)}</h3>${blurb?`<p class="card-desc">${esc(blurb)}</p>`:''}${optionLine}<div class="price"><strong>${won(first.price)}${morePrice?'~':''}</strong><button type="button" data-open-product="${p.id}">자세히</button></div></article>`}).join(''):'<p class="empty">등록된 상품이 없습니다.</p>';document.querySelectorAll('[data-category]').forEach(e=>e.classList.toggle('active',+e.dataset.category===selected))}
 
+function parseWeightKg(label){
+  const text=String(label||'').replace(/,/g,'').toLowerCase();
+  const matches=[...text.matchAll(/(\d+(?:\.\d+)?)\s*(kg|g)\b/g)];
+  if(!matches.length) return 0;
+  const toKg=(n,u)=>u==='kg'?Number(n):Number(n)/1000;
+  if(text.includes('+')) return matches.reduce((s,m)=>s+toKg(m[1],m[2]),0);
+  const last=matches[matches.length-1];
+  return toKg(last[1],last[2]);
+}
+const ISLAND_ADDR_KEYS=['울릉','신안군','완도군','진도군','옹진군','흑산','백령','연평','대청면','소청','거문','추자','우도면','마라도','비양도','가파도','욕지면','사량면','한산면','교동면','삼산면','서도면'];
+function regionalShippingSurcharge(address){
+  const addr=String(address||'').trim();
+  if(ISLAND_ADDR_KEYS.some(k=>addr.includes(k))) return {extra:8000,label:'도서산간'};
+  if(addr.includes('제주')) return {extra:6000,label:'제주'};
+  return {extra:0,label:''};
+}
+function currentCheckoutAddress(){
+  const form=document.querySelector('#order');
+  if(!form) return '';
+  if(authUser&&savedAddresses.length&&selectedAddressId&&selectedAddressId!=='new'){
+    const chosen=savedAddresses.find(a=>a.id===selectedAddressId);
+    if(chosen?.address) return chosen.address;
+  }
+  const hidden=form.querySelector('input[name="address"]')?.value?.trim();
+  if(hidden) return hidden;
+  return form.querySelector('input[name="address_base"]')?.value?.trim()||'';
+}
+function calculateCartShipping(address){
+  if(!cart.length) return {base:0,extra:0,region:'',total:0,boxes:0};
+  const paid=[];
+  for(const line of cart){
+    const p=products.find(x=>x.id===line.id);
+    if(!p) continue;
+    const fee=p.shipping_fee??3500;
+    if(fee>0){
+      const o=pickOpt(p,line.optionId);
+      paid.push({p,label:o?.label||'',qty:line.quantity,fee});
+    }
+  }
+  let base=0, boxes=1;
+  if(paid.length){
+    const maxBase=Math.max(...paid.map(x=>x.fee));
+    const units=paid.map(x=>Number(x.p.shipping_unit_kg||0)).filter(u=>u>0);
+    if(units.length){
+      const unitKg=Math.min(...units);
+      const totalKg=paid.reduce((s,x)=>s+parseWeightKg(x.label)*x.qty,0);
+      boxes=totalKg>0?Math.max(1,Math.ceil(totalKg/unitKg)):1;
+    }
+    base=boxes*maxBase;
+  }
+  const {extra,label}=regionalShippingSurcharge(address);
+  return {base,extra,region:label,total:base+extra,boxes};
+}
+function shippingSummaryText(p){
+  const fee=p.shipping_fee??3500;
+  const unit=Number(p.shipping_unit_kg||0);
+  if(fee===0) return '무료배송 · 제주 +6,000원 / 도서산간 +8,000원';
+  const unitNote=unit>0?` (${unit}kg마다 추가)`:'';
+  return `배송비 ${won(fee)}${unitNote} · 제주 +6,000원 / 도서산간 +8,000원`;
+}
+
 function renderDetail(){
   const view=document.querySelector('#product-view');
   const p=products.find(x=>x.id===detailId);
@@ -334,6 +395,7 @@ function renderDetail(){
         <h1>${esc(p.name)}</h1>
         ${p.description?`<div class="detail-desc">${esc(p.description)}</div>`:''}
         <p class="detail-price"><strong data-price>${won(first.price)}</strong></p>
+        <p class="detail-shipping">${esc(shippingSummaryText(p))}</p>
         <div class="detail-fields">
           ${opts(p).length>1||(opts(p)[0].label&&opts(p)[0].label!=='기본')?'<p class="detail-label">옵션</p>':''}
           ${optionSelect(p,first.id)}
@@ -720,7 +782,7 @@ function updateDetailPrice(root){
   if(el)el.textContent=won(lineUnit(p,currentOptionId(root,p),selectedAddonIds(root)));
 }
 
-function cartRender(){let total=0;document.querySelector('#cart-lines').innerHTML=cart.map((line,index)=>{const p=products.find(p=>p.id===line.id);if(!p)return '';const o=pickOpt(p,line.optionId);const extras=pickAddons(p,line.optionId,line.addonIds);const unit=lineUnit(p,line.optionId,line.addonIds);total+=unit*line.quantity;const extraText=extras.length?`<br><span class="cart-addons">${extras.map(a=>esc(a.label)+' +'+won(a.price)).join(', ')}</span>`:'';return `<div class="line"><div>${esc(p.name)}<br><span>${esc(o.label)}</span>${extraText}<br><strong>${won(unit)}</strong></div><label>수량<input type="number" min="1" max="100" value="${line.quantity}" data-quantity-index="${index}"></label><button data-remove-index="${index}">삭제</button></div>`}).join('')||'<p>장바구니가 비어 있습니다.</p>';document.querySelector('#total').textContent='상품 합계 '+won(total);document.querySelector('#submit').disabled=!enabled||!cart.length;const note=document.querySelector('#checkout-note');
+function cartRender(){let total=0;document.querySelector('#cart-lines').innerHTML=cart.map((line,index)=>{const p=products.find(p=>p.id===line.id);if(!p)return '';const o=pickOpt(p,line.optionId);const extras=pickAddons(p,line.optionId,line.addonIds);const unit=lineUnit(p,line.optionId,line.addonIds);total+=unit*line.quantity;const extraText=extras.length?`<br><span class="cart-addons">${extras.map(a=>esc(a.label)+' +'+won(a.price)).join(', ')}</span>`:'';return `<div class="line"><div>${esc(p.name)}<br><span>${esc(o.label)}</span>${extraText}<br><strong>${won(unit)}</strong></div><label>수량<input type="number" min="1" max="100" value="${line.quantity}" data-quantity-index="${index}"></label><button data-remove-index="${index}">삭제</button></div>`}).join('')||'<p>장바구니가 비어 있습니다.</p>';const ship=calculateCartShipping(currentCheckoutAddress());const regionNote=ship.extra?` (${ship.region} +${won(ship.extra)} 포함)`:'';const shipText=cart.length?(ship.total?`배송비 ${won(ship.total)}${regionNote}`:'무료배송'):'';document.querySelector('#total').textContent=cart.length?`상품 ${won(total)} + ${shipText} = 총 ${won(total+ship.total)}`:'상품 합계 0원';document.querySelector('#submit').disabled=!enabled||!cart.length;const note=document.querySelector('#checkout-note');
   if(payment.card_enabled){
     document.querySelector('#submit').textContent=enabled?'카드로 결제':'주문 준비 중';
     if(note)note.textContent='주문 정보를 확인한 뒤 카드 결제창으로 이동합니다. 배송비는 별도 안내될 수 있습니다.';

@@ -142,6 +142,8 @@ function blankProduct() {
     category_id,
     active: true,
     description: '',
+    shipping_fee: 3500,
+    shipping_unit_kg: 0,
     image: '',
     option: '기본',
     price: 0,
@@ -183,6 +185,11 @@ function card(p) {
             </select>
           </label>
         </div>
+        <div class="row">
+          <label>기본 배송비 (원)<input type="number" min="0" max="100000" step="100" data-field="shipping_fee" value="${p.shipping_fee ?? 3500}" placeholder="3500"></label>
+          <label>중량 추가 기준 (kg)<input type="number" min="0" max="1000" step="1" data-field="shipping_unit_kg" value="${p.shipping_unit_kg ?? 0}" placeholder="0"></label>
+        </div>
+        <p class="muted">0원 입력 시 무료배송 · 중량 기준 10 입력 시 10kg마다 기본 배송비 추가 (0은 추가 없음) · 제주 +6,000원 / 도서산간 +8,000원 자동 적용</p>
         <h3 class="section-title">상품 상세 페이지</h3>
         <p class="muted">쇼핑몰 상품 상세에 그대로 표시됩니다. 줄바꿈이 반영됩니다.</p>
         <label class="block-label detail-copy-label">상세 설명
@@ -938,11 +945,15 @@ document.querySelector('#panel-products').addEventListener('click', async (e) =>
     msg.textContent = '상세 설명은 5000자까지 입력할 수 있습니다.'
     return
   }
+  const shipping_fee = Math.max(0, Number(cardEl.querySelector('[data-field="shipping_fee"]')?.value ?? 3500) || 0)
+  const shipping_unit_kg = Math.max(0, Number(cardEl.querySelector('[data-field="shipping_unit_kg"]')?.value ?? 0) || 0)
   const body = {
     name,
     category_id: Number(cardEl.querySelector('[data-field="category_id"]').value),
     active: cardEl.querySelector('[data-field="active"]').value === 'true',
     description,
+    shipping_fee,
+    shipping_unit_kg,
     options,
     addons: readAddons(cardEl),
   }
