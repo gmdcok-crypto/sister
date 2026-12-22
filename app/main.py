@@ -338,7 +338,7 @@ class OrderLookupIn(BaseModel):
 class OptionIn(BaseModel):
     id: Optional[int] = Field(default=None, gt=0)
     label: str = Field(min_length=1, max_length=200)
-    price: int = Field(ge=0, le=10_000_000)
+    price: int = Field(gt=0, le=10_000_000)
 
     @field_validator('label')
     @classmethod

@@ -86,7 +86,8 @@ document.querySelector('#app').innerHTML=`<header class="${parseRoute().view==='
 <section id="auth-view" class="auth-view" hidden></section>
 <section id="mypage-view" class="mypage-view" hidden></section>
 <section id="about-view" class="about-view" hidden></section>
-</main><div id="pay-status" class="pay-status" hidden role="status"></div><div id="pay-cancel-bar" class="pay-cancel-bar" hidden><button type="button" id="pay-cancel-btn">결제 취소</button></div><footer><div class="footer-brand"><img src="${LOGO}" alt="" width="72" height="72"><div><strong>언니네닭</strong><p>신선하게 준비하고, 깔끔하게 보관한 뒤 보내 드립니다.</p></div></div><div class="footer-certs"><img src="${CERTS.haccpMark}" alt="HACCP 안전관리인증" width="72" height="72" loading="lazy"><span>HACCP 인증 · 식육포장처리업 · 축산물판매업 · 생산물배상책임보험</span></div><div class="footer-links"><a href="#/about">회사소개</a><a href="/#/about">인증 자료</a><a href="#/">쇼핑하기</a><a href="#/mypage">주문내역</a></div><div class="footer-business" aria-label="사업자 정보"><dl><div><dt>상호명</dt><dd>언니네</dd></div><div><dt>대표자명</dt><dd>김지영</dd></div><div><dt>사업자등록번호</dt><dd>104-38-06217</dd></div><div><dt>사업장주소지</dt><dd>부산광역시 강서구 제도로1041번길 508 (강동동)</dd></div><div><dt>전화번호</dt><dd>051-907-5702</dd></div></dl></div><p class="footer-note">상품 사진은 연출 이미지를 포함할 수 있습니다.</p></footer><dialog id="cart"><div class="cart-scroll"><div class="title"><h2>장바구니</h2><button id="cart-close" aria-label="닫기">닫기</button></div><div id="cart-lines"></div><p id="total"></p><form id="order"><h3>배송 정보</h3><div id="address-book" class="address-book" hidden></div><div id="address-fields" class="address-fields"><label class="addr-label-field" hidden>배송지명<input name="label" maxlength="40" placeholder="예: 집, 회사" autocomplete="off"></label><label>받는 분<input name="customer_name" required maxlength="100" autocomplete="name"></label><label>연락처<input name="phone" required type="tel" pattern="0[0-9-]{8,19}" autocomplete="tel"></label><div class="addr-search-block"><label class="addr-zip-label">우편번호<span class="addr-zip-row"><input name="zonecode" readonly maxlength="10" placeholder="우편번호" autocomplete="postal-code"><button type="button" class="account-btn" data-postcode-search>주소찾기</button></span></label><label>기본 주소<input name="address_base" readonly required minlength="5" maxlength="400" placeholder="주소찾기로 검색해 주세요" autocomplete="street-address"></label><label>상세 주소<input name="address_detail" maxlength="200" placeholder="동·호수 등 상세주소" autocomplete="address-line2"></label><input type="hidden" name="address" value=""></div><div id="save-address-wrap" class="save-address-wrap" hidden><button type="button" class="account-btn" data-save-address>주소록에 저장</button><p class="muted save-address-hint">입력한 배송지를 주소록에 남겨 다음 주문에서 선택할 수 있습니다.</p><p class="auth-msg" id="save-address-msg" hidden role="status"></p></div></div><p id="checkout-note">주문 접수 후 카드 결제를 진행합니다. 배송비는 별도 안내될 수 있습니다.</p><p id="order-message" role="status"></p></form></div><div class="cart-checkout-bar"><button id="submit" type="submit" form="order">주문 접수</button></div></dialog>`;
+<section id="policy-view" class="policy-view" hidden></section>
+</main><div id="pay-status" class="pay-status" hidden role="status"></div><div id="pay-cancel-bar" class="pay-cancel-bar" hidden><button type="button" id="pay-cancel-btn">결제 취소</button></div><footer><div class="footer-brand"><img src="${LOGO}" alt="" width="72" height="72"><div><strong>언니네닭</strong><p>신선하게 준비하고, 깔끔하게 보관한 뒤 보내 드립니다.</p></div></div><div class="footer-certs"><img src="${CERTS.haccpMark}" alt="HACCP 안전관리인증" width="72" height="72" loading="lazy"><span>HACCP 인증 · 식육포장처리업 · 축산물판매업 · 생산물배상책임보험</span></div><div class="footer-links"><a href="#/about">회사소개</a><a href="/#/about">인증 자료</a><a href="#/policy">배송·교환·환불 안내</a><a href="#/">쇼핑하기</a><a href="#/mypage">주문내역</a></div><div class="footer-business" aria-label="사업자 정보"><dl><div><dt>상호명</dt><dd>언니네</dd></div><div><dt>대표자명</dt><dd>김지영</dd></div><div><dt>사업자등록번호</dt><dd>104-38-06217</dd></div><div><dt>사업장주소지</dt><dd>부산광역시 강서구 제도로1041번길 508 (강동동)</dd></div><div><dt>전화번호</dt><dd>051-907-5702</dd></div></dl></div><p class="footer-note">상품 사진은 연출 이미지를 포함할 수 있습니다.</p></footer><dialog id="cart"><div class="cart-scroll"><div class="title"><h2>장바구니</h2><button id="cart-close" aria-label="닫기">닫기</button></div><div id="cart-lines"></div><p id="total"></p><form id="order"><h3>배송 정보</h3><div id="address-book" class="address-book" hidden></div><div id="address-fields" class="address-fields"><label class="addr-label-field" hidden>배송지명<input name="label" maxlength="40" placeholder="예: 집, 회사" autocomplete="off"></label><label>받는 분<input name="customer_name" required maxlength="100" autocomplete="name"></label><label>연락처<input name="phone" required type="tel" pattern="0[0-9-]{8,19}" autocomplete="tel"></label><div class="addr-search-block"><label class="addr-zip-label">우편번호<span class="addr-zip-row"><input name="zonecode" readonly maxlength="10" placeholder="우편번호" autocomplete="postal-code"><button type="button" class="account-btn" data-postcode-search>주소찾기</button></span></label><label>기본 주소<input name="address_base" readonly required minlength="5" maxlength="400" placeholder="주소찾기로 검색해 주세요" autocomplete="street-address"></label><label>상세 주소<input name="address_detail" maxlength="200" placeholder="동·호수 등 상세주소" autocomplete="address-line2"></label><input type="hidden" name="address" value=""></div><div id="save-address-wrap" class="save-address-wrap" hidden><button type="button" class="account-btn" data-save-address>주소록에 저장</button><p class="muted save-address-hint">입력한 배송지를 주소록에 남겨 다음 주문에서 선택할 수 있습니다.</p><p class="auth-msg" id="save-address-msg" hidden role="status"></p></div></div><p id="checkout-note">주문 접수 후 카드 결제를 진행합니다. 배송비는 별도 안내될 수 있습니다.</p><p id="order-message" role="status"></p></form></div><div class="cart-checkout-bar"><button id="submit" type="submit" form="order">주문 접수</button></div></dialog>`;
 
 function persist(){localStorage.setItem('unnine-cart',JSON.stringify(cart));document.querySelector('#count').textContent=cart.reduce((n,x)=>n+x.quantity,0)}
 function parseRoute(){
@@ -95,6 +96,7 @@ function parseRoute(){
   if(/^\/?signup/.test(h)) return {view:'signup',id:null};
   if(/^\/?mypage/.test(h)||/^\/?orders/.test(h)) return {view:'mypage',id:null};
   if(/^\/?about/.test(h)||/^\/?company/.test(h)) return {view:'about',id:null};
+  if(/^\/?policy/.test(h)) return {view:'policy',id:null};
   const m=h.match(/^\/?product\/(\d+)/);
   return m?{view:'product',id:+m[1]}:{view:'home',id:null};
 }
@@ -380,6 +382,34 @@ function shippingSummaryText(p){
   return `배송비 ${won(fee)}${unitNote} · 제주 +6,000원 / 도서산간 +8,000원`;
 }
 
+function policyMarkup(){
+  return `<div class="policy-box">
+    <h3>배송 안내</h3>
+    <ul>
+      <li><strong>배송 방법</strong>: 택배 배송 (아이스박스 및 아이스팩 냉장·냉동 포장)</li>
+      <li><strong>배송 기간</strong>: 결제 완료 후 영업일 기준 1~3일 이내 출고 (주말·공휴일 제외, 택배사 및 산지 사정에 따라 지연될 수 있음)</li>
+      <li><strong>배송비</strong>: 상품별 기본 배송비 적용 (기본 3,500원, 무료배송 상품 별도 표기 / 중량별 추가 배송비 상품별 상이) · 제주 +6,000원, 도서산간 +8,000원 추가</li>
+    </ul>
+    <h3>교환·반품 및 환불 규정</h3>
+    <ul>
+      <li><strong>신선식품(냉장·냉동 축산물) 특성</strong>상 단순 변심, 주소 오기재, 수취 거절, 장기 부재 등으로 인한 교환·반품·환불은 불가합니다.</li>
+      <li><strong>상품 하자·오배송·파손·변질</strong> 등의 경우 수령 후 <strong>24시간 이내</strong>에 사진과 함께 고객센터(<strong>051-907-5702</strong>)로 연락해 주시면 확인 후 신속히 교환 또는 환불 처리해 드립니다.</li>
+      <li><strong>주문 취소</strong>: 결제 완료 후 출고(상품 준비중) 전까지 취소가 가능하며, 이미 출고된 상품은 취소가 어렵습니다.</li>
+      <li><strong>환불 처리</strong>: 취소·반품 승인 후 카드사 영업일 기준 3~5일 이내에 승인 취소 및 환불 처리됩니다.</li>
+    </ul>
+  </div>`;
+}
+
+function renderPolicy(){
+  const view=document.querySelector('#policy-view');
+  if(!view) return;
+  view.innerHTML=`<div class="policy-page">
+    <button type="button" class="detail-back" data-back-home>← 쇼핑몰로</button>
+    <h1>배송·교환·환불 안내</h1>
+    ${policyMarkup()}
+  </div>`;
+}
+
 function renderDetail(){
   const view=document.querySelector('#product-view');
   const p=products.find(x=>x.id===detailId);
@@ -408,6 +438,10 @@ function renderDetail(){
         <p class="detail-msg" data-detail-msg hidden></p>
       </div>
     </div>
+    <section class="detail-policy" aria-label="배송 및 교환 환불 안내">
+      <h2>배송·교환·환불 안내</h2>
+      ${policyMarkup()}
+    </section>
   </div>`;
 }
 
@@ -725,20 +759,27 @@ function showView(){
   authView=route.view==='login'||route.view==='signup'?route.view:null;
   mypageView=route.view==='mypage';
   const aboutView=route.view==='about';
+  const policyView=route.view==='policy';
   const home=document.querySelector('#home-view');
   const product=document.querySelector('#product-view');
   const auth=document.querySelector('#auth-view');
   const mypage=document.querySelector('#mypage-view');
   const about=document.querySelector('#about-view');
+  const policy=document.querySelector('#policy-view');
   const header=document.querySelector('header');
   const footer=document.querySelector('footer');
   header.classList.remove('home-mode','about-mode');
   document.body.classList.toggle('is-about', !!aboutView);
+  if(policy) policy.hidden=true;
   if(authView){
     home.hidden=true;product.hidden=true;auth.hidden=false;mypage.hidden=true;if(about)about.hidden=true;
     header.classList.add('auth-mode');footer.classList.add('auth-mode');
     auth.innerHTML=authView==='signup'?renderSignup():renderLogin();
     window.scrollTo({top:0,behavior:'smooth'});
+  }else if(policyView){
+    home.hidden=true;product.hidden=true;auth.hidden=true;mypage.hidden=true;if(about)about.hidden=true;if(policy)policy.hidden=false;
+    header.classList.remove('auth-mode');footer.classList.remove('auth-mode');
+    renderPolicy();window.scrollTo({top:0,behavior:'smooth'});
   }else if(mypageView){
     home.hidden=true;product.hidden=true;auth.hidden=true;mypage.hidden=false;if(about)about.hidden=true;
     header.classList.remove('auth-mode');footer.classList.remove('auth-mode');
