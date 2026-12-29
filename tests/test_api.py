@@ -205,6 +205,26 @@ def test_z_admin_auth_and_products():
     assert keep_id in garlic['option_ids']
     public = client.get('/api/products/1').json()
     assert public['description'] == body['description']
+    assert public['detail_images'] == []
+    saved_images = client.put(
+        '/api/admin/products/1',
+        headers=ADMIN,
+        json={
+            'name': '닭발',
+            'category_id': 2,
+            'active': True,
+            'description': body['description'],
+            'detail_images': ['https://example.com/detail-1.webp', 'https://example.com/detail-2.webp'],
+            'options': body['options'],
+            'addons': body['addons'],
+        },
+    )
+    assert saved_images.status_code == 200
+    assert saved_images.json()['detail_images'] == [
+        'https://example.com/detail-1.webp',
+        'https://example.com/detail-2.webp',
+    ]
+    assert client.get('/api/products/1').json()['detail_images'][0].endswith('detail-1.webp')
 
 
 def test_z_admin_order_status():

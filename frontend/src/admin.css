@@ -101,6 +101,11 @@ input,select,textarea{width:100%;border:1px solid #ddd;border-radius:10px;paddin
 .detail-copy-label textarea{min-height:160px;line-height:1.55}
 .detail-copy-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:6px 0 12px}
 .detail-copy-actions a.secondary{text-decoration:none;display:inline-flex;align-items:center}
+.detail-shots{display:grid;gap:12px;margin:8px 0 12px}
+.detail-shot{display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:start;padding:10px;border:1px solid #eadfd6;border-radius:12px;background:#fcfaf8}
+.detail-shot img{width:120px;height:120px;object-fit:contain;border-radius:10px;background:#fff}
+.detail-shot-actions{display:flex;flex-wrap:wrap;gap:8px}
+.detail-upload-btn{display:inline-flex;align-items:center;padding:10px 16px;border:1px solid #ddd;border-radius:10px;background:#fff;cursor:pointer}
 .customer-orders{display:grid;gap:10px}
 .customer-order{padding:10px 12px;border-radius:12px;background:#fcfaf8;border:1px solid #eadfd6}
 .empty-orders h2{margin:0 0 8px;font-size:20px}

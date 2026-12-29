@@ -145,11 +145,56 @@ function blankProduct() {
     shipping_fee: 3500,
     shipping_unit_kg: 0,
     image: '',
+    detail_images: [],
     option: '기본',
     price: 0,
     options: [{ id: null, label: '기본', price: 0 }],
     addons: [],
   }
+}
+
+function detailImageList(p) {
+  const images = p.detail_images || []
+  if (!images.length) {
+    return '<p class="muted" data-detail-empty>아직 상세 사진이 없습니다.</p>'
+  }
+  return `<div class="detail-shots" data-detail-shots>${images.map((url, index) => `
+    <div class="detail-shot" data-detail-index="${index}">
+      <img src="${esc(url)}" alt="상세 사진 ${index + 1}">
+      <div class="detail-shot-actions">
+        <button type="button" class="secondary" data-detail-move="${index}" data-dir="-1" ${index === 0 ? 'disabled' : ''}>위로</button>
+        <button type="button" class="secondary" data-detail-move="${index}" data-dir="1" ${index === images.length - 1 ? 'disabled' : ''}>아래로</button>
+        <button type="button" class="secondary" data-detail-remove="${index}">삭제</button>
+      </div>
+    </div>`).join('')}</div>`
+}
+
+async function saveDetailImages(productId, images) {
+  const product = products.find((p) => p.id === productId)
+  if (!product) throw new Error('상품을 찾을 수 없습니다.')
+  const updated = await request(`/api/admin/products/${productId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: product.name,
+      category_id: product.category_id,
+      active: product.active !== false,
+      description: product.description || '',
+      shipping_fee: product.shipping_fee ?? 3500,
+      shipping_unit_kg: product.shipping_unit_kg ?? 0,
+      detail_images: images,
+      options: (product.options || []).map((o) => ({ id: o.id || null, label: o.label, price: o.price })),
+      addons: (product.addons || []).map((a) => ({
+        id: a.id || null,
+        label: a.label,
+        price: a.price,
+        option_ids: a.option_ids || [],
+      })),
+    }),
+  })
+  const idx = products.findIndex((p) => p.id === productId)
+  if (idx >= 0) products[idx] = updated
+  return updated
 }
 
 function card(p) {
@@ -199,6 +244,18 @@ function card(p) {
           <span class="muted" data-desc-count>${String(p.description || '').length}/5000</span>
           ${isNew ? '' : `<a class="secondary" href="/#/product/${p.id}" target="_blank" rel="noopener">상세 페이지 보기</a>`}
         </div>
+        <h3 class="section-title">상세 사진</h3>
+        <p class="muted">상품 상세 페이지에 위에서 아래 순서로 표시됩니다. 여러 장을 한 번에 올릴 수 있습니다.</p>
+        ${isNew
+          ? '<p class="muted">상품을 등록한 뒤 상세 사진을 올릴 수 있습니다.</p>'
+          : `${detailImageList(p)}
+        <div class="actions">
+          <label class="secondary detail-upload-btn">
+            상세 사진 업로드
+            <input type="file" accept="image/jpeg,image/png,image/webp" hidden multiple data-detail-upload="${p.id}">
+          </label>
+          <span class="muted">${(p.detail_images || []).length}/30</span>
+        </div>`}
         <h3 class="section-title">본옵션</h3>
         <div class="options" data-options>${optionRows(p)}</div>
         <div class="actions">
@@ -1006,7 +1063,87 @@ document.querySelector('#panel-products').addEventListener('input', (e) => {
   if (count) count.textContent = `${ta.value.length}/5000`
 })
 
+document.querySelector('#panel-products').addEventListener('click', async (e) => {
+  const moveBtn = e.target.closest('[data-detail-move]')
+  const removeBtn = e.target.closest('[data-detail-remove]')
+  if (!moveBtn && !removeBtn) return
+  const cardEl = e.target.closest('[data-product]')
+  const productId = Number(cardEl?.dataset.product)
+  const product = products.find((p) => p.id === productId)
+  if (!product) return
+  const images = [...(product.detail_images || [])]
+  const msg = cardEl.querySelector('[data-msg]')
+  try {
+    if (moveBtn) {
+      const index = Number(moveBtn.dataset.detailMove)
+      const next = index + Number(moveBtn.dataset.dir)
+      if (next < 0 || next >= images.length) return
+      ;[images[index], images[next]] = [images[next], images[index]]
+    } else {
+      const index = Number(removeBtn.dataset.detailRemove)
+      if (!confirm('이 상세 사진을 삭제할까요?')) return
+      images.splice(index, 1)
+    }
+    msg.hidden = false
+    msg.className = 'msg'
+    msg.textContent = '상세 사진 저장 중…'
+    await saveDetailImages(productId, images)
+    renderProducts()
+    const fresh = document.querySelector(`[data-product="${productId}"] [data-msg]`)
+    if (fresh) {
+      fresh.hidden = false
+      fresh.className = 'msg'
+      fresh.textContent = '상세 사진이 반영되었습니다.'
+    }
+  } catch (error) {
+    if (msg) {
+      msg.hidden = false
+      msg.className = 'err'
+      msg.textContent = error.message
+    }
+  }
+})
+
 document.querySelector('#panel-products').addEventListener('change', async (e) => {
+  const detailInput = e.target.closest('[data-detail-upload]')
+  if (detailInput?.files?.length) {
+    const productId = Number(detailInput.dataset.detailUpload)
+    const files = [...detailInput.files]
+    const msg = detailInput.closest('.card')?.querySelector('[data-msg]')
+    if (msg) {
+      msg.hidden = false
+      msg.className = 'msg'
+      msg.textContent = `상세 사진 ${files.length}장 업로드 중…`
+    }
+    try {
+      let uploaded = 0
+      for (const file of files) {
+        const form = new FormData()
+        form.append('file', file)
+        const result = await request(`/api/admin/products/${productId}/detail-images`, { method: 'POST', body: form })
+        const idx = products.findIndex((p) => p.id === productId)
+        if (idx >= 0) products[idx].detail_images = result.detail_images
+        uploaded += 1
+        if (msg) msg.textContent = `상세 사진 ${uploaded}/${files.length}장 업로드 중…`
+      }
+      renderProducts()
+      const fresh = document.querySelector(`[data-product="${productId}"] [data-msg]`)
+      if (fresh) {
+        fresh.hidden = false
+        fresh.className = 'msg'
+        fresh.textContent = `상세 사진 ${uploaded}장이 반영되었습니다.`
+      }
+    } catch (error) {
+      if (msg) {
+        msg.className = 'err'
+        msg.textContent = error.message
+      }
+      renderProducts()
+    } finally {
+      detailInput.value = ''
+    }
+    return
+  }
   const input = e.target.closest('[data-upload]')
   if (!input || !input.files?.[0]) return
   const productId = +input.dataset.upload

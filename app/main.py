@@ -87,6 +87,7 @@ class Product(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     shipping_fee: Mapped[int] = mapped_column(Integer, default=3500)
     shipping_unit_kg: Mapped[int] = mapped_column(Integer, default=0)
+    detail_images: Mapped[str] = mapped_column(Text, default='[]')
 
 
 class ProductOption(Base):
@@ -301,6 +302,7 @@ class ProductOut(BaseModel):
     image: str
     shipping_fee: int = 3500
     shipping_unit_kg: int = 0
+    detail_images: List[str] = []
     options: List[OptionOut] = []
     addons: List[AddonOut] = []
     model_config = ConfigDict(from_attributes=True)
@@ -372,6 +374,7 @@ class ProductUpdateIn(BaseModel):
     shipping_fee: int = Field(default=3500, ge=0, le=100000)
     shipping_unit_kg: int = Field(default=0, ge=0, le=1000)
     image: Optional[str] = Field(default=None, max_length=500)
+    detail_images: Optional[List[str]] = Field(default=None, max_length=30)
     options: List[OptionIn] = Field(min_length=1, max_length=80)
     addons: List[AddonIn] = Field(default_factory=list, max_length=30)
 
@@ -395,6 +398,23 @@ class ProductUpdateIn(BaseModel):
             return None
         value = value.strip()
         return value or None
+
+    @field_validator('detail_images')
+    @classmethod
+    def clean_detail_images(cls, value: Optional[List[str]]) -> Optional[List[str]]:
+        if value is None:
+            return None
+        cleaned = []
+        for item in value:
+            url = (item or '').strip()
+            if not url:
+                continue
+            if len(url) > 500:
+                raise ValueError('상세 사진 주소가 너무 깁니다.')
+            cleaned.append(url)
+        if len(cleaned) > 30:
+            raise ValueError('상세 사진은 30장까지 올릴 수 있습니다.')
+        return cleaned
 
 
 class ProductCreateIn(ProductUpdateIn):
@@ -526,6 +546,25 @@ def serialize_addons(session: Session, product_id: int) -> List[AddonOut]:
     return result
 
 
+MAX_DETAIL_IMAGES = 30
+
+
+def parse_detail_images(raw: Optional[str]) -> List[str]:
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(data, list):
+        return []
+    return [str(item).strip() for item in data if str(item).strip()][:MAX_DETAIL_IMAGES]
+
+
+def dump_detail_images(urls: List[str]) -> str:
+    return json.dumps(parse_detail_images(json.dumps(urls)), ensure_ascii=False)
+
+
 def serialize_product(session: Session, product: Product) -> ProductOut:
     opts = product_options(session, product.id)
     if not opts:
@@ -546,6 +585,7 @@ def serialize_product(session: Session, product: Product) -> ProductOut:
         image=product.image,
         shipping_fee=int(product.shipping_fee if product.shipping_fee is not None else 3500),
         shipping_unit_kg=int(product.shipping_unit_kg or 0),
+        detail_images=parse_detail_images(product.detail_images),
         options=opts_out,
         addons=serialize_addons(session, product.id),
     )
@@ -1686,6 +1726,8 @@ def _save_product_payload(session: Session, product: Product, data: ProductUpdat
     product.shipping_unit_kg = int(data.shipping_unit_kg)
     if data.image is not None:
         product.image = data.image
+    if data.detail_images is not None:
+        product.detail_images = dump_detail_images(data.detail_images)
     active_opts = replace_options(session, product, data.options)
     replace_addons(session, product, data.addons, {o.id for o in active_opts})
     session.commit()
@@ -1710,6 +1752,7 @@ def admin_create_product(data: ProductCreateIn, _: None = Depends(require_admin)
         active=data.active,
         shipping_fee=int(data.shipping_fee),
         shipping_unit_kg=int(data.shipping_unit_kg),
+        detail_images='[]',
     )
     session.add(product)
     session.flush()
@@ -1762,6 +1805,47 @@ async def admin_upload_image(
     product.image = url
     session.commit()
     return {'image': url}
+
+
+async def _read_admin_image(file: UploadFile) -> tuple[bytes, str, str]:
+    content_type = (file.content_type or '').split(';')[0].strip().lower()
+    if content_type not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(422, 'JPEG, PNG, WebP 이미지만 업로드할 수 있습니다.')
+    data = await file.read()
+    if not data:
+        raise HTTPException(422, '빈 파일입니다.')
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(422, '이미지 용량은 5MB 이하여야 합니다.')
+    return data, content_type, ALLOWED_IMAGE_TYPES[content_type]
+
+
+@app.post('/api/admin/products/{product_id}/detail-images')
+async def admin_upload_detail_image(
+    product_id: int,
+    file: UploadFile = File(...),
+    _: None = Depends(require_admin),
+    session: Session = Depends(db),
+):
+    product = session.get(Product, product_id)
+    if not product:
+        raise HTTPException(404, '상품을 찾을 수 없습니다.')
+    current = parse_detail_images(product.detail_images)
+    if len(current) >= MAX_DETAIL_IMAGES:
+        raise HTTPException(422, f'상세 사진은 {MAX_DETAIL_IMAGES}장까지 올릴 수 있습니다.')
+    data, content_type, ext = await _read_admin_image(file)
+    try:
+        from .storage import upload_bytes
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(503, f'이미지 저장소 설정을 확인해 주세요. ({exc})') from exc
+    key = f'products/admin/detail/{product_id}-{uuid.uuid4().hex}{ext}'
+    try:
+        url = upload_bytes(data, key, content_type)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f'이미지 업로드에 실패했습니다. ({exc})') from exc
+    current.append(url)
+    product.detail_images = dump_detail_images(current)
+    session.commit()
+    return {'detail_images': current, 'image': url}
 
 
 class PopupIn(BaseModel):

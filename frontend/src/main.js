@@ -438,6 +438,7 @@ function renderDetail(){
         <p class="detail-msg" data-detail-msg hidden></p>
       </div>
     </div>
+    ${(p.detail_images||[]).length?`<section class="detail-photos" aria-label="상품 상세 사진">${(p.detail_images||[]).map((src,i)=>`<img src="${esc(src)}" alt="${esc(p.name)} 상세 사진 ${i+1}" loading="lazy" decoding="async">`).join('')}</section>`:''}
     <section class="detail-policy" aria-label="배송 및 교환 환불 안내">
       <h2>배송·교환·환불 안내</h2>
       ${policyMarkup()}

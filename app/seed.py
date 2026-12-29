@@ -95,6 +95,21 @@ def ensure_product_description_column():
         )
 
 
+def ensure_product_detail_images_column():
+    inspector = inspect(engine)
+    if 'products' not in inspector.get_table_names():
+        return
+    columns = {c['name'] for c in inspector.get_columns('products')}
+    if 'detail_images' in columns:
+        return
+    with engine.begin() as conn:
+        if engine.dialect.name == 'sqlite':
+            conn.execute(text("ALTER TABLE products ADD COLUMN detail_images TEXT NOT NULL DEFAULT '[]'"))
+        else:
+            conn.execute(text('ALTER TABLE products ADD COLUMN detail_images TEXT NULL'))
+            conn.execute(text("UPDATE products SET detail_images = '[]' WHERE detail_images IS NULL OR detail_images = ''"))
+
+
 def ensure_user_admin_columns():
     _add_column_if_missing(
         'users',
@@ -233,6 +248,7 @@ def main():
     ensure_order_tracking_column()
     ensure_order_payment_id_column()
     ensure_product_description_column()
+    ensure_product_detail_images_column()
     ensure_user_admin_columns()
     ensure_shipping_columns()
     catalog = json.loads((Path(__file__).parents[1] / 'catalog.json').read_text(encoding='utf-8'))

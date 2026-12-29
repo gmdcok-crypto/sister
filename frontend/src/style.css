@@ -12,6 +12,8 @@ dialog::backdrop{background:#0007}
 .detail-shipping{margin:0 0 14px;font-size:13px;color:#7a4b3a;background:#fff7f3;border:1px solid #ffded2;border-radius:10px;padding:8px 12px}
 .card-shipping{margin:0 0 6px;font-size:12px;color:#7a4b3a}
 .card-shipping.is-free{color:#c2410c;font-weight:700}
+.detail-photos{display:grid;gap:0;margin-top:28px;max-width:860px}
+.detail-photos img{display:block;width:100%;height:auto;background:#fff}
 .detail-policy{margin-top:36px;padding-top:24px;border-top:1px solid #eadfd6}
 .detail-policy h2{margin:0 0 14px;font-size:20px;color:#1a120e}
 .policy-page{max-width:820px;margin:24px auto 40px}
