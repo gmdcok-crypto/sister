@@ -36,6 +36,12 @@ async function request(path,options={}){
 }
 
 const LOGO='https://pub-236307febd5647328aae37b69df5373d.r2.dev/brand/unnine-logo-transparent.webp?v=1';
+const HERO_SLIDES=[
+  {src:'https://pub-236307febd5647328aae37b69df5373d.r2.dev/brand/hero-slide-breast.webp',alt:'육즙가득 국내산 닭가슴살',go:'shop'},
+  {src:'https://pub-236307febd5647328aae37b69df5373d.r2.dev/brand/hero-slide-award.webp',alt:'2026 한국소비자산업평가 닭고기 부문 우수',go:'about'},
+  {src:'https://pub-236307febd5647328aae37b69df5373d.r2.dev/brand/hero-slide-cuts.webp',alt:'정성스럽게 손질한 순살 언니네 통정육',go:'shop'},
+  {src:'https://pub-236307febd5647328aae37b69df5373d.r2.dev/brand/hero-slide-fresh.webp',alt:'신선하고 맛있는 닭',go:'shop'},
+];
 const FACILITY={
   exterior:'https://pub-236307febd5647328aae37b69df5373d.r2.dev/facility/exterior.webp?v=2',
   signage:'https://pub-236307febd5647328aae37b69df5373d.r2.dev/facility/signage.webp',
@@ -58,7 +64,7 @@ const CERTS={
 };
 
 document.querySelector('#app').innerHTML=`<header class="${parseRoute().view==='home'?'home-mode':''}"><div class="top"><a href="#/" class="logo" aria-label="언니네닭 홈"><img src="${LOGO}" alt="언니네닭"></a><form id="search"><input aria-label="상품 검색" placeholder="어떤 상품을 찾으세요?"><button>검색</button></form><div class="top-actions"><button type="button" id="about-btn" class="account-btn">회사소개</button><button type="button" id="orders-btn" class="account-btn">주문내역</button><button type="button" id="account-btn" class="account-btn">로그인</button><button id="cart-open">장바구니 <span id="count">0</span></button></div></div></header><main>
-<section id="home-view"><section class="hero" aria-label="메인 소개"><img class="hero-bg" src="https://pub-236307febd5647328aae37b69df5373d.r2.dev/brand/hero-premium-fresh.webp?v=1" alt="" decoding="async"><a href="#/" class="hero-logo" aria-label="언니네닭 홈"><img src="${LOGO}" alt="언니네닭"></a><div class="hero-copy"><p class="accent">우리 집 식탁을 위한 장보기</p><h1>맛있는 선택,<br>언니네닭에서.</h1><p>닭고기부터 다양한 육류까지. 필요한 상품을 편리하게 만나보세요.</p><div class="hero-actions"><button id="browse">상품 둘러보기</button><button type="button" class="hero-secondary" id="hero-about">회사 소개</button></div></div></section><div class="category-nav-wrap"><nav id="nav" class="category-nav" aria-label="상품 카테고리"></nav><span class="category-nav-hint" aria-hidden="true">›</span></div><section id="catalog"><div class="title"><h2 id="title">전체상품</h2><span id="results" aria-live="polite"></span></div><p id="error" role="alert"></p><div id="grid" class="grid"></div></section>
+<section id="home-view"><section class="hero hero-slider" aria-roledescription="carousel" aria-label="메인 배너"><div class="hero-track">${HERO_SLIDES.map((s,i)=>`<button type="button" class="hero-slide${i===0?' is-active':''}" data-hero-go="${s.go}" aria-hidden="${i===0?'false':'true'}"><img src="${s.src}" alt="${s.alt}" ${i===0?'decoding="async"':'loading="lazy" decoding="async"'}></button>`).join('')}</div><button type="button" class="hero-nav hero-prev" aria-label="이전 배너">‹</button><button type="button" class="hero-nav hero-next" aria-label="다음 배너">›</button><div class="hero-dots" role="tablist" aria-label="배너 선택">${HERO_SLIDES.map((_,i)=>`<button type="button" class="hero-dot${i===0?' is-active':''}" role="tab" aria-selected="${i===0?'true':'false'}" aria-label="${i+1}번 배너" data-hero-dot="${i}"></button>`).join('')}</div><p class="hero-count" aria-live="polite"><span data-hero-index>1</span> / ${HERO_SLIDES.length}</p></section><div class="category-nav-wrap"><nav id="nav" class="category-nav" aria-label="상품 카테고리"></nav><span class="category-nav-hint" aria-hidden="true">›</span></div><section id="catalog"><div class="title"><h2 id="title">전체상품</h2><span id="results" aria-live="polite"></span></div><p id="error" role="alert"></p><div id="grid" class="grid"></div></section>
 <section class="trust-strip" aria-label="시설과 인증">
   <div class="trust-strip-copy">
     <p class="trust-kicker">HACCP · Clean Facility</p>
@@ -1192,10 +1198,11 @@ document.querySelector('#search').onsubmit=e=>{
   if(isAwayFromShop())goHome();
   else{renderGrid();document.querySelector('#catalog').scrollIntoView({behavior:'smooth'})}
 };
-document.querySelector('#browse').onclick=()=>{if(isAwayFromShop())goHome();document.querySelector('#catalog').scrollIntoView({behavior:'smooth'})};
+document.querySelector('#browse')?.addEventListener('click',()=>{if(isAwayFromShop())goHome();document.querySelector('#catalog').scrollIntoView({behavior:'smooth'})});
 document.querySelector('.logo').addEventListener('click',e=>{e.preventDefault();goHome()});
 document.querySelector('#about-btn').onclick=()=>goAbout();
 document.querySelector('#hero-about')?.addEventListener('click',()=>goAbout());
+initHeroSlider();
 document.querySelector('#home-view').addEventListener('click',e=>{
   if(e.target.closest('[data-go-about]')) goAbout();
 });
@@ -1597,6 +1604,51 @@ function showNextPopup(){
     dlg.close();showNextPopup();
   });
   if(!dlg.open) dlg.showModal();
+}
+
+function initHeroSlider(){
+  const root=document.querySelector('.hero-slider');
+  if(!root) return;
+  const slides=[...root.querySelectorAll('.hero-slide')];
+  const dots=[...root.querySelectorAll('.hero-dot')];
+  const count=root.querySelector('[data-hero-index]');
+  let index=0, timer=null, startX=0;
+  function show(next){
+    index=(next+slides.length)%slides.length;
+    slides.forEach((slide,i)=>{
+      const on=i===index;
+      slide.classList.toggle('is-active',on);
+      slide.setAttribute('aria-hidden',on?'false':'true');
+    });
+    dots.forEach((dot,i)=>{
+      const on=i===index;
+      dot.classList.toggle('is-active',on);
+      dot.setAttribute('aria-selected',on?'true':'false');
+    });
+    if(count) count.textContent=String(index+1);
+  }
+  function stop(){if(timer){clearInterval(timer);timer=null}}
+  function play(){stop();timer=setInterval(()=>show(index+1),4500)}
+  root.querySelector('.hero-prev')?.addEventListener('click',e=>{e.stopPropagation();show(index-1);play()});
+  root.querySelector('.hero-next')?.addEventListener('click',e=>{e.stopPropagation();show(index+1);play()});
+  dots.forEach(dot=>dot.addEventListener('click',e=>{e.stopPropagation();show(+dot.dataset.heroDot);play()}));
+  slides.forEach(slide=>slide.addEventListener('click',()=>{
+    if(slide.dataset.heroGo==='about') goAbout();
+    else document.querySelector('#catalog')?.scrollIntoView({behavior:'smooth'});
+  }));
+  root.addEventListener('mouseenter',stop);
+  root.addEventListener('mouseleave',play);
+  root.addEventListener('focusin',stop);
+  root.addEventListener('focusout',play);
+  root.addEventListener('touchstart',e=>{startX=e.changedTouches[0].clientX},{passive:true});
+  root.addEventListener('touchend',e=>{
+    const dx=e.changedTouches[0].clientX-startX;
+    if(Math.abs(dx)<40) return;
+    show(index+(dx<0?1:-1));
+    play();
+  },{passive:true});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden) stop(); else if(!document.querySelector('#home-view')?.hidden) play()});
+  show(0);play();
 }
 
 function updateCategoryHint(){const nav=document.querySelector('#nav'),wrap=document.querySelector('.category-nav-wrap');if(!nav||!wrap||document.querySelector('#home-view').hidden)return;const more=nav.scrollWidth-nav.clientWidth-nav.scrollLeft>8;wrap.classList.toggle('has-more',more)}
