@@ -101,13 +101,18 @@ function setStatus(msg, isError = false) {
 
 function optionRows(product) {
   const opts = product.options?.length ? product.options : [{ id: null, label: product.option || '', price: product.price || 0 }]
-  return opts.map((o, i) => `
+  return opts.map((o, i) => optionRowHtml(o, i)).join('')
+}
+
+function optionRowHtml(o, i) {
+  return `
     <div class="option-row" data-option-index="${i}">
+      <button type="button" class="detail-drag" data-option-drag aria-label="본옵션 ${i + 1} 순서 이동">☰</button>
       <input data-field="label" value="${esc(o.label || '')}" placeholder="옵션명 (예: 500g)" ${o.id ? `data-id="${o.id}"` : ''}>
       <input data-field="price" type="number" min="0" step="10" value="${o.price ?? 0}" placeholder="가격">
       <button type="button" class="danger" data-remove-option>삭제</button>
     </div>
-  `).join('')
+  `
 }
 
 function addonLinkChecks(product, addon) {
@@ -122,16 +127,21 @@ function addonLinkChecks(product, addon) {
 function addonRows(product) {
   const addons = product.addons || []
   if (!addons.length) return ''
-  return addons.map((a, i) => `
+  return addons.map((a, i) => addonRowHtml(product, a, i)).join('')
+}
+
+function addonRowHtml(product, addon, i) {
+  return `
     <div class="addon-row" data-addon-index="${i}">
       <div class="option-row">
-        <input data-field="addon-label" value="${esc(a.label || '')}" placeholder="추가옵션명 (예: 소스 추가)" ${a.id ? `data-id="${a.id}"` : ''}>
-        <input data-field="addon-price" type="number" min="0" step="10" value="${a.price ?? 0}" placeholder="추가금">
+        <button type="button" class="detail-drag" data-addon-drag aria-label="추가옵션 ${i + 1} 순서 이동">☰</button>
+        <input data-field="addon-label" value="${esc(addon.label || '')}" placeholder="추가옵션명 (예: 소스 추가)" ${addon.id ? `data-id="${addon.id}"` : ''}>
+        <input data-field="addon-price" type="number" min="0" step="10" value="${addon.price ?? 0}" placeholder="추가금">
         <button type="button" class="danger" data-remove-addon>삭제</button>
       </div>
-      ${addonLinkChecks(product, a)}
+      ${addonLinkChecks(product, addon)}
     </div>
-  `).join('')
+  `
 }
 
 function blankProduct() {
@@ -257,12 +267,13 @@ function card(p) {
           <span class="muted">${(p.detail_images || []).length}/30</span>
         </div>`}
         <h3 class="section-title">본옵션</h3>
+        <p class="muted">왼쪽 손잡이를 끌어 순서를 바꿀 수 있습니다. 첫 번째 옵션이 기본 가격으로 표시됩니다.</p>
         <div class="options" data-options>${optionRows(p)}</div>
         <div class="actions">
           <button type="button" class="secondary" data-add-option>옵션 추가</button>
         </div>
         <h3 class="section-title">추가옵션</h3>
-        <p class="muted">본옵션과 함께 고르는 항목입니다. 특정 본옵션에만 보이게 연계할 수 있습니다.</p>
+        <p class="muted">본옵션과 함께 고르는 항목입니다. 왼쪽 손잡이를 끌어 순서를 바꿀 수 있고, 특정 본옵션에만 보이게 연계할 수 있습니다.</p>
         <div class="addons" data-addons>${addonRows(p)}</div>
         <div class="actions">
           <button type="button" class="secondary" data-add-addon>추가옵션 추가</button>
@@ -460,6 +471,40 @@ function orderRow(o) {
       </div>
     </article>
   `
+}
+
+function reindexOptionRows(cardEl) {
+  cardEl.querySelectorAll('[data-option-index]').forEach((row, i) => {
+    row.dataset.optionIndex = String(i)
+    const handle = row.querySelector('[data-option-drag]')
+    if (handle) handle.setAttribute('aria-label', `본옵션 ${i + 1} 순서 이동`)
+  })
+  cardEl.querySelectorAll('[data-addon-index]').forEach((row, i) => {
+    row.dataset.addonIndex = String(i)
+    const handle = row.querySelector('[data-addon-drag]')
+    if (handle) handle.setAttribute('aria-label', `추가옵션 ${i + 1} 순서 이동`)
+  })
+}
+
+function collectProductBody(cardEl) {
+  const name = cardEl.querySelector('[data-field="name"]').value.trim()
+  const options = readOptions(cardEl)
+  if (!name) return { error: '상품명을 입력해 주세요.' }
+  if (!options.length) return { error: '옵션을 1개 이상 입력해 주세요.' }
+  const description = cardEl.querySelector('[data-field="description"]')?.value.trim() || ''
+  if (description.length > 5000) return { error: '상세 설명은 5000자까지 입력할 수 있습니다.' }
+  return {
+    body: {
+      name,
+      category_id: Number(cardEl.querySelector('[data-field="category_id"]').value),
+      active: cardEl.querySelector('[data-field="active"]').value === 'true',
+      description,
+      shipping_fee: Math.max(0, Number(cardEl.querySelector('[data-field="shipping_fee"]')?.value ?? 3500) || 0),
+      shipping_unit_kg: Math.max(0, Number(cardEl.querySelector('[data-field="shipping_unit_kg"]')?.value ?? 0) || 0),
+      options,
+      addons: readAddons(cardEl),
+    },
+  }
 }
 
 function readOptions(cardEl) {
@@ -930,13 +975,7 @@ document.querySelector('#panel-products').addEventListener('click', async (e) =>
   if (addBtn) {
     const box = addBtn.closest('.meta').querySelector('[data-options]')
     const i = box.querySelectorAll('[data-option-index]').length
-    box.insertAdjacentHTML('beforeend', `
-      <div class="option-row" data-option-index="${i}">
-        <input data-field="label" value="" placeholder="옵션명 (예: 1kg)">
-        <input data-field="price" type="number" min="0" step="10" value="0" placeholder="가격">
-        <button type="button" class="danger" data-remove-option>삭제</button>
-      </div>
-    `)
+    box.insertAdjacentHTML('beforeend', optionRowHtml({ label: '', price: 0 }, i))
     return
   }
 
@@ -946,7 +985,9 @@ document.querySelector('#panel-products').addEventListener('click', async (e) =>
       alert('옵션은 최소 1개 필요합니다.')
       return
     }
+    const cardEl = e.target.closest('[data-product]')
     e.target.closest('[data-option-index]').remove()
+    if (cardEl) reindexOptionRows(cardEl)
     return
   }
 
@@ -956,21 +997,14 @@ document.querySelector('#panel-products').addEventListener('click', async (e) =>
     const product = products.find((p) => String(p.id) === String(cardEl.dataset.product))
     const box = cardEl.querySelector('[data-addons]')
     const i = box.querySelectorAll('[data-addon-index]').length
-    box.insertAdjacentHTML('beforeend', `
-      <div class="addon-row" data-addon-index="${i}">
-        <div class="option-row">
-          <input data-field="addon-label" value="" placeholder="추가옵션명 (예: 소스 추가)">
-          <input data-field="addon-price" type="number" min="0" step="10" value="0" placeholder="추가금">
-          <button type="button" class="danger" data-remove-addon>삭제</button>
-        </div>
-        ${addonLinkChecks(product || { options: [] }, { option_ids: [] })}
-      </div>
-    `)
+    box.insertAdjacentHTML('beforeend', addonRowHtml(product || { options: [] }, { label: '', price: 0, option_ids: [] }, i))
     return
   }
 
   if (e.target.closest('[data-remove-addon]')) {
+    const cardEl = e.target.closest('[data-product]')
     e.target.closest('[data-addon-index]').remove()
+    if (cardEl) reindexOptionRows(cardEl)
     return
   }
 
@@ -981,39 +1015,14 @@ document.querySelector('#panel-products').addEventListener('click', async (e) =>
   const saveId = isNew ? 'new' : +saveRaw
   const cardEl = e.target.closest('[data-product]')
   const msg = cardEl.querySelector('[data-msg]')
-  const name = cardEl.querySelector('[data-field="name"]').value.trim()
-  const options = readOptions(cardEl)
-  if (!name) {
+  const collected = collectProductBody(cardEl)
+  if (collected.error) {
     msg.hidden = false
     msg.className = 'err'
-    msg.textContent = '상품명을 입력해 주세요.'
+    msg.textContent = collected.error
     return
   }
-  if (!options.length) {
-    msg.hidden = false
-    msg.className = 'err'
-    msg.textContent = '옵션을 1개 이상 입력해 주세요.'
-    return
-  }
-  const description = cardEl.querySelector('[data-field="description"]')?.value.trim() || ''
-  if (description.length > 5000) {
-    msg.hidden = false
-    msg.className = 'err'
-    msg.textContent = '상세 설명은 5000자까지 입력할 수 있습니다.'
-    return
-  }
-  const shipping_fee = Math.max(0, Number(cardEl.querySelector('[data-field="shipping_fee"]')?.value ?? 3500) || 0)
-  const shipping_unit_kg = Math.max(0, Number(cardEl.querySelector('[data-field="shipping_unit_kg"]')?.value ?? 0) || 0)
-  const body = {
-    name,
-    category_id: Number(cardEl.querySelector('[data-field="category_id"]').value),
-    active: cardEl.querySelector('[data-field="active"]').value === 'true',
-    description,
-    shipping_fee,
-    shipping_unit_kg,
-    options,
-    addons: readAddons(cardEl),
-  }
+  const body = collected.body
   saveBtn.disabled = true
   msg.hidden = false
   msg.className = 'msg'
@@ -1163,6 +1172,139 @@ document.querySelector('#panel-products').addEventListener('pointerup', async (e
 document.querySelector('#panel-products').addEventListener('pointercancel', () => {
   detailDrag = null
   clearDetailDragMarks()
+})
+
+let optionDrag = null
+
+function clearOptionDragMarks() {
+  document.querySelectorAll('.option-row.is-dragging, .option-row.is-drop, .addon-row.is-dragging, .addon-row.is-drop').forEach((el) => {
+    el.classList.remove('is-dragging', 'is-drop')
+  })
+}
+
+function optionDragTarget(kind, node) {
+  if (!node) return null
+  return kind === 'addon' ? node.closest('[data-addon-index]') : node.closest('[data-option-index]')
+}
+
+function moveDragRow(row, target) {
+  if (!row || !target || row === target) return false
+  const rows = [...row.parentElement.children]
+  const from = rows.indexOf(row)
+  const to = rows.indexOf(target)
+  if (from < 0 || to < 0 || from === to) return false
+  if (from < to) target.after(row)
+  else target.before(row)
+  return true
+}
+
+async function persistOptionOrder(cardEl, okText) {
+  const msg = cardEl.querySelector('[data-msg]')
+  const saveRaw = cardEl.dataset.product
+  reindexOptionRows(cardEl)
+  if (saveRaw === 'new') {
+    if (msg) {
+      msg.hidden = false
+      msg.className = 'msg'
+      msg.textContent = '순서를 바꿨습니다. 상품 등록을 누르면 반영됩니다.'
+    }
+    return
+  }
+  const collected = collectProductBody(cardEl)
+  if (collected.error) {
+    if (msg) {
+      msg.hidden = false
+      msg.className = 'err'
+      msg.textContent = collected.error
+    }
+    return
+  }
+  if (msg) {
+    msg.hidden = false
+    msg.className = 'msg'
+    msg.textContent = '옵션 순서 저장 중…'
+  }
+  try {
+    const updated = await request(`/api/admin/products/${saveRaw}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(collected.body),
+    })
+    const idx = products.findIndex((p) => String(p.id) === String(saveRaw))
+    if (idx >= 0) products[idx] = updated
+    renderProducts()
+    const fresh = document.querySelector(`[data-product="${updated.id}"]`)
+    fresh?.querySelector('[data-options]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    const freshMsg = fresh?.querySelector('[data-msg]')
+    if (freshMsg) {
+      freshMsg.hidden = false
+      freshMsg.className = 'msg'
+      freshMsg.textContent = okText
+    }
+  } catch (error) {
+    renderProducts()
+    const freshMsg = document.querySelector(`[data-product="${saveRaw}"] [data-msg]`)
+    if (freshMsg) {
+      freshMsg.hidden = false
+      freshMsg.className = 'err'
+      freshMsg.textContent = error.message
+    }
+  }
+}
+
+document.querySelector('#panel-products').addEventListener('pointerdown', (e) => {
+  const optionHandle = e.target.closest('[data-option-drag]')
+  const addonHandle = e.target.closest('[data-addon-drag]')
+  const handle = optionHandle || addonHandle
+  if (!handle || e.button) return
+  const kind = addonHandle ? 'addon' : 'option'
+  const row = optionDragTarget(kind, handle)
+  const cardEl = handle.closest('[data-product]')
+  if (!row || !cardEl) return
+  optionDrag = {
+    pointerId: e.pointerId,
+    productId: String(cardEl.dataset.product),
+    kind,
+    startY: e.clientY,
+    moved: false,
+    row,
+  }
+  handle.setPointerCapture(e.pointerId)
+})
+
+document.querySelector('#panel-products').addEventListener('pointermove', (e) => {
+  if (!optionDrag || e.pointerId !== optionDrag.pointerId) return
+  if (Math.abs(e.clientY - optionDrag.startY) > 6) optionDrag.moved = true
+  if (!optionDrag.moved) return
+  optionDrag.row.classList.add('is-dragging')
+  const over = optionDragTarget(optionDrag.kind, document.elementFromPoint(e.clientX, e.clientY))
+  document.querySelectorAll('.option-row.is-drop, .addon-row.is-drop').forEach((el) => {
+    if (el !== over) el.classList.remove('is-drop')
+  })
+  if (over && over.closest('[data-product]')?.dataset.product === optionDrag.productId) {
+    over.classList.add('is-drop')
+  }
+})
+
+document.querySelector('#panel-products').addEventListener('pointerup', async (e) => {
+  if (!optionDrag || e.pointerId !== optionDrag.pointerId) return
+  const state = optionDrag
+  optionDrag = null
+  const over = optionDragTarget(state.kind, document.elementFromPoint(e.clientX, e.clientY))
+  clearOptionDragMarks()
+  if (!state.moved || !over) return
+  const cardEl = over.closest('[data-product]')
+  if (!cardEl || String(cardEl.dataset.product) !== state.productId) return
+  if (!moveDragRow(state.row, over)) return
+  await persistOptionOrder(
+    cardEl,
+    state.kind === 'addon' ? '추가옵션 순서가 저장되었습니다.' : '본옵션 순서가 저장되었습니다.',
+  )
+})
+
+document.querySelector('#panel-products').addEventListener('pointercancel', () => {
+  optionDrag = null
+  clearOptionDragMarks()
 })
 
 document.querySelector('#panel-products').addEventListener('change', async (e) => {

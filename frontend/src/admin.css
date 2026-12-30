@@ -145,7 +145,9 @@ input,select,textarea{width:100%;border:1px solid #ddd;border-radius:10px;paddin
 .row label{flex:1;min-width:140px}
 .row .grow{flex:2}
 .options{display:grid;gap:8px;margin:12px 0}
-.option-row{display:grid;grid-template-columns:1fr 120px auto;gap:8px;align-items:center}
+.option-row{display:grid;grid-template-columns:36px 1fr 120px auto;gap:8px;align-items:center}
+.option-row.is-dragging,.addon-row.is-dragging{opacity:.55}
+.option-row.is-drop,.addon-row.is-drop{outline:2px solid #ff633e;outline-offset:2px;border-radius:10px}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .section-title{margin:16px 0 8px;font-size:15px}
 .addons{display:grid;gap:12px;margin:8px 0}
@@ -160,5 +162,11 @@ input,select,textarea{width:100%;border:1px solid #ddd;border-radius:10px;paddin
   .card{grid-template-columns:1fr}
   .card img{width:100%;height:220px}
   .card .detail-shot img{width:120px;height:120px}
-  .option-row{grid-template-columns:1fr}
+  .option-row{grid-template-columns:36px minmax(0,1fr) auto}
+  .option-row .detail-drag{grid-row:1 / span 2;align-self:start}
+  .option-row input[data-field="label"],
+  .option-row input[data-field="addon-label"]{grid-column:2 / span 2}
+  .option-row input[data-field="price"],
+  .option-row input[data-field="addon-price"]{grid-column:2}
+  .option-row .danger{grid-column:3}
 }
