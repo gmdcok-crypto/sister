@@ -216,8 +216,9 @@ function card(p) {
   const cat = categories.find((c) => c.id === p.category_id)
   const previewId = isNew ? 'preview-new' : `preview-${p.id}`
   return `
-    <article class="card ${isNew ? 'is-new' : ''}" data-product="${p.id}">
+    <article class="card ${isNew ? 'is-new' : ''}" data-product="${p.id}" data-product-cat-id="${p.category_id}">
       <div>
+        ${isNew ? '' : dragHandleHtml('data-product-drag', `${esc(p.name || '상품')} 순서 이동`)}
         <img src="${esc(p.image || '')}" alt="${esc(p.name || '새 상품')}" id="${previewId}" style="background:#fcf2ec">
         <div class="actions">
           ${isNew ? '<p class="muted">저장 후 이미지를 업로드할 수 있습니다.</p>' : `
@@ -229,7 +230,7 @@ function card(p) {
       </div>
       <div class="meta">
         <h2>${isNew ? '새 상품' : esc(p.name)}</h2>
-        <p class="muted">${isNew ? '신규 등록' : `#${p.id} · ${esc(cat?.name || '카테고리')}`}</p>
+        <p class="muted">${isNew ? '신규 등록' : `#${p.id} · ${esc(cat?.name || '카테고리')} · 왼쪽 손잡이를 끌어 순서를 바꿀 수 있습니다.`}</p>
         <div class="row">
           <label>상품명<input data-field="name" value="${esc(p.name)}" placeholder="상품명"></label>
           <label>카테고리
@@ -583,7 +584,7 @@ function sortedProducts() {
     if (b.id === 'new') return 1
     const ca = rank.get(a.category_id) ?? 1e9
     const cb = rank.get(b.category_id) ?? 1e9
-    return ca - cb || Number(a.id) - Number(b.id)
+    return ca - cb || Number(a.position || 0) - Number(b.position || 0) || Number(a.id) - Number(b.id)
   })
 }
 
@@ -665,7 +666,7 @@ function renderProducts() {
   } else {
     body = list.map(card).join('') || '<p class="empty-cat">이 카테고리에 등록된 상품이 없습니다.</p>'
   }
-  panel.innerHTML = `${categoryFilterHtml()}${body}`
+  panel.innerHTML = `${categoryFilterHtml()}<p class="muted product-order-hint">같은 카테고리 안에서 상품을 끌어 순서를 바꿀 수 있습니다. 쇼핑몰 목록에도 같은 순서가 적용됩니다.</p>${body}`
   document.querySelector('#new-product').hidden = tab !== 'products' || !categories.length
   updateProductStatus()
 }
@@ -1311,6 +1312,88 @@ document.querySelector('#panel-products').addEventListener('pointerup', async (e
 document.querySelector('#panel-products').addEventListener('pointercancel', () => {
   optionDrag = null
   clearOptionDragMarks()
+})
+
+let productDrag = null
+
+function clearProductDragMarks() {
+  document.querySelectorAll('.card.is-dragging, .card.is-drop').forEach((el) => {
+    el.classList.remove('is-dragging', 'is-drop')
+  })
+}
+
+function productCardsInCategory(categoryId) {
+  return [...document.querySelectorAll('#panel-products .card[data-product]')].filter((el) => {
+    return el.dataset.product !== 'new' && Number(el.dataset.productCatId) === Number(categoryId)
+  })
+}
+
+async function persistProductOrder(categoryId) {
+  const ids = productCardsInCategory(categoryId).map((el) => Number(el.dataset.product))
+  setStatus('상품 순서 저장 중…')
+  try {
+    products = await request('/api/admin/products/order', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category_id: Number(categoryId), product_ids: ids }),
+    })
+    renderProducts()
+    setStatus('상품 순서가 저장되었습니다.')
+  } catch (error) {
+    products = await request('/api/admin/products')
+    renderProducts()
+    setStatus(error.message, true)
+  }
+}
+
+document.querySelector('#panel-products').addEventListener('pointerdown', (e) => {
+  const handle = e.target.closest('[data-product-drag]')
+  if (!handle || e.button) return
+  const cardEl = handle.closest('.card[data-product]')
+  if (!cardEl || cardEl.dataset.product === 'new') return
+  productDrag = {
+    pointerId: e.pointerId,
+    categoryId: Number(cardEl.dataset.productCatId),
+    startY: e.clientY,
+    moved: false,
+    card: cardEl,
+  }
+  handle.setPointerCapture(e.pointerId)
+})
+
+document.querySelector('#panel-products').addEventListener('pointermove', (e) => {
+  if (!productDrag || e.pointerId !== productDrag.pointerId) return
+  if (Math.abs(e.clientY - productDrag.startY) > 6) productDrag.moved = true
+  if (!productDrag.moved) return
+  productDrag.card.classList.add('is-dragging')
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.card[data-product]')
+  document.querySelectorAll('.card.is-drop').forEach((el) => {
+    if (el !== over) el.classList.remove('is-drop')
+  })
+  if (
+    over
+    && over.dataset.product !== 'new'
+    && Number(over.dataset.productCatId) === productDrag.categoryId
+  ) {
+    over.classList.add('is-drop')
+  }
+})
+
+document.querySelector('#panel-products').addEventListener('pointerup', async (e) => {
+  if (!productDrag || e.pointerId !== productDrag.pointerId) return
+  const state = productDrag
+  productDrag = null
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.card[data-product]')
+  clearProductDragMarks()
+  if (!state.moved || !over || over.dataset.product === 'new') return
+  if (Number(over.dataset.productCatId) !== state.categoryId) return
+  if (!moveDragRow(state.card, over)) return
+  await persistProductOrder(state.categoryId)
+})
+
+document.querySelector('#panel-products').addEventListener('pointercancel', () => {
+  productDrag = null
+  clearProductDragMarks()
 })
 
 document.querySelector('#panel-products').addEventListener('change', async (e) => {

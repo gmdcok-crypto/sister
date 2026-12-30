@@ -137,8 +137,12 @@ input,select,textarea{width:100%;border:1px solid #ddd;border-radius:10px;paddin
 .product-group-head p{margin:2px 0 0;color:#777;font-size:13px}
 .product-group-list{display:grid;gap:14px}
 .empty-cat{background:#fff;border:1px dashed #eadfd6;border-radius:14px;padding:28px;text-align:center;color:#777}
+.product-order-hint{margin:0 0 8px}
 .card{display:grid;grid-template-columns:140px 1fr;gap:16px;background:#fff;border:1px solid #eadfd6;border-radius:16px;padding:16px}
 .card.is-new{border-color:#ff633e;box-shadow:0 0 0 1px #ff633e33}
+.card.is-dragging{opacity:.55}
+.card.is-drop{border-color:#ff633e;box-shadow:0 0 0 1px #ff633e55}
+.card > div:first-child{display:grid;gap:10px;justify-items:start;align-content:start}
 .card img{width:140px;height:140px;object-fit:cover;border-radius:12px;background:#fcf2ec}
 .meta h2{margin:0 0 6px;font-size:18px}
 .meta .muted{color:#777;margin:0 0 10px}
@@ -161,6 +165,10 @@ input,select,textarea{width:100%;border:1px solid #ddd;border-radius:10px;paddin
 .err{margin:8px 0 0;color:#b42318}
 @media(max-width:720px){
   .card{grid-template-columns:1fr}
+  .card > div:first-child{grid-template-columns:36px 1fr;align-items:start}
+  .card > div:first-child .detail-drag{grid-column:1;grid-row:1}
+  .card > div:first-child img{grid-column:2;grid-row:1}
+  .card > div:first-child .actions{grid-column:1 / -1}
   .card img{width:100%;height:220px}
   .card .detail-shot img{width:120px;height:120px}
   .card .detail-drag img{width:16px;height:16px}

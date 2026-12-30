@@ -88,6 +88,7 @@ class Product(Base):
     shipping_fee: Mapped[int] = mapped_column(Integer, default=3500)
     shipping_unit_kg: Mapped[int] = mapped_column(Integer, default=0)
     detail_images: Mapped[str] = mapped_column(Text, default='[]')
+    position: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class ProductOption(Base):
@@ -303,6 +304,7 @@ class ProductOut(BaseModel):
     shipping_fee: int = 3500
     shipping_unit_kg: int = 0
     detail_images: List[str] = []
+    position: int = 0
     options: List[OptionOut] = []
     addons: List[AddonOut] = []
     model_config = ConfigDict(from_attributes=True)
@@ -586,9 +588,20 @@ def serialize_product(session: Session, product: Product) -> ProductOut:
         shipping_fee=int(product.shipping_fee if product.shipping_fee is not None else 3500),
         shipping_unit_kg=int(product.shipping_unit_kg or 0),
         detail_images=parse_detail_images(product.detail_images),
+        position=int(product.position or 0),
         options=opts_out,
         addons=serialize_addons(session, product.id),
     )
+
+
+def next_product_position(session: Session, category_id: int) -> int:
+    current = session.scalar(
+        select(Product.position)
+        .where(Product.category_id == category_id)
+        .order_by(Product.position.desc(), Product.id.desc())
+        .limit(1)
+    )
+    return int(current or 0) + 1
 
 
 def sync_product_defaults(product: Product, options: Union[List[OptionIn], List[ProductOption]]):
@@ -1063,7 +1076,7 @@ def products(category_id: Optional[int] = None, q: str = '', session: Session = 
     if q:
         stmt = stmt.where(Product.name.contains(q[:100], autoescape=True))
     stmt = stmt.outerjoin(Category, Category.id == Product.category_id)
-    rows = list(session.scalars(stmt.order_by(Category.position, Product.id).limit(200)))
+    rows = list(session.scalars(stmt.order_by(Category.position, Product.position, Product.id).limit(200)))
     return [serialize_product(session, p) for p in rows]
 
 
@@ -1724,7 +1737,13 @@ def admin_update_customer(
 
 @app.get('/api/admin/products')
 def admin_products(_: None = Depends(require_admin), session: Session = Depends(db)):
-    rows = list(session.scalars(select(Product).order_by(Product.id)))
+    rows = list(
+        session.scalars(
+            select(Product)
+            .outerjoin(Category, Category.id == Product.category_id)
+            .order_by(Category.position, Product.position, Product.id)
+        )
+    )
     result = []
     for p in rows:
         item = serialize_product(session, p).model_dump()
@@ -1733,7 +1752,34 @@ def admin_products(_: None = Depends(require_admin), session: Session = Depends(
     return result
 
 
+class ProductOrderIn(BaseModel):
+    category_id: int = Field(gt=0)
+    product_ids: List[int] = Field(min_length=1, max_length=500)
+
+
+@app.put('/api/admin/products/order')
+def admin_reorder_products(
+    data: ProductOrderIn,
+    _: None = Depends(require_admin),
+    session: Session = Depends(db),
+):
+    if not session.get(Category, data.category_id):
+        raise HTTPException(422, '카테고리를 확인해 주세요.')
+    rows = list(session.scalars(select(Product).where(Product.category_id == data.category_id)))
+    by_id = {p.id: p for p in rows}
+    if len(data.product_ids) != len(set(data.product_ids)):
+        raise HTTPException(422, '상품 순서를 다시 확인해 주세요.')
+    if set(data.product_ids) != set(by_id):
+        raise HTTPException(422, '이 카테고리의 상품 목록이 바뀌었습니다. 새로고침 후 다시 시도해 주세요.')
+    for index, product_id in enumerate(data.product_ids):
+        by_id[product_id].position = index
+    session.commit()
+    return admin_products(None, session)
+
+
 def _save_product_payload(session: Session, product: Product, data: ProductUpdateIn):
+    if product.category_id != data.category_id:
+        product.position = next_product_position(session, data.category_id)
     product.name = data.name
     product.category_id = data.category_id
     product.active = data.active
@@ -1769,6 +1815,7 @@ def admin_create_product(data: ProductCreateIn, _: None = Depends(require_admin)
         shipping_fee=int(data.shipping_fee),
         shipping_unit_kg=int(data.shipping_unit_kg),
         detail_images='[]',
+        position=next_product_position(session, data.category_id),
     )
     session.add(product)
     session.flush()

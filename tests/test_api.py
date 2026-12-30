@@ -100,6 +100,42 @@ def test_products_follow_category_order():
             s.commit()
 
 
+def test_admin_product_order():
+    with SessionLocal() as s:
+        s.add(Product(id=2, category_id=2, name='두번째', option='기본', price=2000, image='', position=1))
+        s.flush()
+        s.add(ProductOption(product_id=2, label='기본', price=2000, position=0, active=True))
+        first = s.get(Product, 1)
+        first.position = 0
+        s.commit()
+    try:
+        assert client.put('/api/admin/products/order', json={'category_id': 2, 'product_ids': [2, 1]}).status_code == 401
+        blocked = client.put(
+            '/api/admin/products/order',
+            headers=ADMIN,
+            json={'category_id': 2, 'product_ids': [2]},
+        )
+        assert blocked.status_code == 422
+        saved = client.put(
+            '/api/admin/products/order',
+            headers=ADMIN,
+            json={'category_id': 2, 'product_ids': [2, 1]},
+        )
+        assert saved.status_code == 200
+        public_ids = [p['id'] for p in client.get('/api/products?category_id=2').json()]
+        assert public_ids[:2] == [2, 1]
+        admin_ids = [p['id'] for p in client.get('/api/admin/products', headers=ADMIN).json() if p['category_id'] == 2]
+        assert admin_ids[:2] == [2, 1]
+    finally:
+        with SessionLocal() as s:
+            s.query(ProductOption).filter(ProductOption.product_id == 2).delete()
+            s.query(Product).filter(Product.id == 2).delete()
+            first = s.get(Product, 1)
+            if first:
+                first.position = 0
+            s.commit()
+
+
 def test_server_prices_and_duplicate_lines():
     oid = option_id('500g')
     data = payload(

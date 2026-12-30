@@ -222,6 +222,27 @@ def ensure_product_options(session):
         )
 
 
+def ensure_product_position_column():
+    _add_column_if_missing(
+        'products',
+        'position',
+        'ALTER TABLE products ADD COLUMN position INTEGER NOT NULL DEFAULT 0',
+    )
+
+
+def backfill_product_positions(session):
+    products = list(session.scalars(select(Product)))
+    if not products or any(int(p.position or 0) != 0 for p in products):
+        return
+    by_category = {}
+    for product in products:
+        by_category.setdefault(product.category_id, []).append(product)
+    for rows in by_category.values():
+        rows.sort(key=lambda p: p.id)
+        for index, product in enumerate(rows):
+            product.position = index
+
+
 def ensure_shipping_columns():
     _add_column_if_missing(
         'products',
@@ -249,6 +270,7 @@ def main():
     ensure_order_payment_id_column()
     ensure_product_description_column()
     ensure_product_detail_images_column()
+    ensure_product_position_column()
     ensure_user_admin_columns()
     ensure_shipping_columns()
     catalog = json.loads((Path(__file__).parents[1] / 'catalog.json').read_text(encoding='utf-8'))
@@ -271,6 +293,12 @@ def main():
             product = session.get(Product, item['id'])
             if product is None:
                 product = Product(**payload)
+                session.add(product)
+                session.flush()
+                siblings = list(
+                    session.scalars(select(Product.position).where(Product.category_id == product.category_id))
+                )
+                product.position = (max([int(x or 0) for x in siblings], default=-1) + 1)
             if item.get('description'):
                 product.description = item['description']
                 session.add(product)
@@ -287,6 +315,7 @@ def main():
             sync_catalog_choices(session, product, item)
         session.flush()
         ensure_product_options(session)
+        backfill_product_positions(session)
         session.commit()
 
 
