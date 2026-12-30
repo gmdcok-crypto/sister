@@ -160,10 +160,10 @@ function detailImageList(p) {
   }
   return `<div class="detail-shots" data-detail-shots>${images.map((url, index) => `
     <div class="detail-shot" data-detail-index="${index}">
-      <img src="${esc(url)}" alt="상세 사진 ${index + 1}">
+      <button type="button" class="detail-drag" data-detail-drag aria-label="상세 사진 ${index + 1} 순서 이동">☰</button>
+      <img src="${esc(url)}" alt="상세 사진 ${index + 1}" draggable="false">
       <div class="detail-shot-actions">
-        <button type="button" class="secondary" data-detail-move="${index}" data-dir="-1" ${index === 0 ? 'disabled' : ''}>위로</button>
-        <button type="button" class="secondary" data-detail-move="${index}" data-dir="1" ${index === images.length - 1 ? 'disabled' : ''}>아래로</button>
+        <span class="muted">${index + 1}번째 · 끌어서 이동</span>
         <button type="button" class="secondary" data-detail-remove="${index}">삭제</button>
       </div>
     </div>`).join('')}</div>`
@@ -245,7 +245,7 @@ function card(p) {
           ${isNew ? '' : `<a class="secondary" href="/#/product/${p.id}" target="_blank" rel="noopener">상세 페이지 보기</a>`}
         </div>
         <h3 class="section-title">상세 사진</h3>
-        <p class="muted">상품 상세 페이지에 위에서 아래 순서로 표시됩니다. 여러 장을 한 번에 올릴 수 있습니다.</p>
+        <p class="muted">상품 상세 페이지에 위에서 아래 순서로 표시됩니다. 사진을 끌어 순서를 바꿀 수 있고, 여러 장을 한 번에 올릴 수 있습니다.</p>
         ${isNew
           ? '<p class="muted">상품을 등록한 뒤 상세 사진을 올릴 수 있습니다.</p>'
           : `${detailImageList(p)}
@@ -1063,37 +1063,21 @@ document.querySelector('#panel-products').addEventListener('input', (e) => {
   if (count) count.textContent = `${ta.value.length}/5000`
 })
 
-document.querySelector('#panel-products').addEventListener('click', async (e) => {
-  const moveBtn = e.target.closest('[data-detail-move]')
-  const removeBtn = e.target.closest('[data-detail-remove]')
-  if (!moveBtn && !removeBtn) return
-  const cardEl = e.target.closest('[data-product]')
-  const productId = Number(cardEl?.dataset.product)
-  const product = products.find((p) => p.id === productId)
-  if (!product) return
-  const images = [...(product.detail_images || [])]
+async function persistDetailOrder(cardEl, productId, images, okText) {
   const msg = cardEl.querySelector('[data-msg]')
-  try {
-    if (moveBtn) {
-      const index = Number(moveBtn.dataset.detailMove)
-      const next = index + Number(moveBtn.dataset.dir)
-      if (next < 0 || next >= images.length) return
-      ;[images[index], images[next]] = [images[next], images[index]]
-    } else {
-      const index = Number(removeBtn.dataset.detailRemove)
-      if (!confirm('이 상세 사진을 삭제할까요?')) return
-      images.splice(index, 1)
-    }
+  if (msg) {
     msg.hidden = false
     msg.className = 'msg'
     msg.textContent = '상세 사진 저장 중…'
+  }
+  try {
     await saveDetailImages(productId, images)
     renderProducts()
     const fresh = document.querySelector(`[data-product="${productId}"] [data-msg]`)
     if (fresh) {
       fresh.hidden = false
       fresh.className = 'msg'
-      fresh.textContent = '상세 사진이 반영되었습니다.'
+      fresh.textContent = okText
     }
   } catch (error) {
     if (msg) {
@@ -1102,6 +1086,83 @@ document.querySelector('#panel-products').addEventListener('click', async (e) =>
       msg.textContent = error.message
     }
   }
+}
+
+document.querySelector('#panel-products').addEventListener('click', async (e) => {
+  const removeBtn = e.target.closest('[data-detail-remove]')
+  if (!removeBtn) return
+  const cardEl = e.target.closest('[data-product]')
+  const productId = Number(cardEl?.dataset.product)
+  const product = products.find((p) => p.id === productId)
+  if (!product) return
+  const images = [...(product.detail_images || [])]
+  const index = Number(removeBtn.dataset.detailRemove)
+  if (!confirm('이 상세 사진을 삭제할까요?')) return
+  images.splice(index, 1)
+  await persistDetailOrder(cardEl, productId, images, '상세 사진이 반영되었습니다.')
+})
+
+let detailDrag = null
+
+function clearDetailDragMarks() {
+  document.querySelectorAll('.detail-shot.is-dragging, .detail-shot.is-drop').forEach((el) => {
+    el.classList.remove('is-dragging', 'is-drop')
+  })
+}
+
+document.querySelector('#panel-products').addEventListener('pointerdown', (e) => {
+  const handle = e.target.closest('[data-detail-drag]')
+  if (!handle || e.button) return
+  const shot = handle.closest('.detail-shot')
+  const cardEl = handle.closest('[data-product]')
+  if (!shot || !cardEl) return
+  detailDrag = {
+    pointerId: e.pointerId,
+    productId: Number(cardEl.dataset.product),
+    from: Number(shot.dataset.detailIndex),
+    startY: e.clientY,
+    moved: false,
+    shot,
+  }
+  handle.setPointerCapture(e.pointerId)
+})
+
+document.querySelector('#panel-products').addEventListener('pointermove', (e) => {
+  if (!detailDrag || e.pointerId !== detailDrag.pointerId) return
+  if (Math.abs(e.clientY - detailDrag.startY) > 6) detailDrag.moved = true
+  if (!detailDrag.moved) return
+  detailDrag.shot.classList.add('is-dragging')
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.detail-shot')
+  document.querySelectorAll('.detail-shot.is-drop').forEach((el) => {
+    if (el !== over) el.classList.remove('is-drop')
+  })
+  if (over && over.closest('[data-product]')?.dataset.product === String(detailDrag.productId)) {
+    over.classList.add('is-drop')
+  }
+})
+
+document.querySelector('#panel-products').addEventListener('pointerup', async (e) => {
+  if (!detailDrag || e.pointerId !== detailDrag.pointerId) return
+  const state = detailDrag
+  detailDrag = null
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.detail-shot')
+  clearDetailDragMarks()
+  if (!state.moved || !over) return
+  const cardEl = over.closest('[data-product]')
+  if (!cardEl || Number(cardEl.dataset.product) !== state.productId) return
+  const to = Number(over.dataset.detailIndex)
+  if (to === state.from) return
+  const product = products.find((p) => p.id === state.productId)
+  if (!product) return
+  const images = [...(product.detail_images || [])]
+  const [moved] = images.splice(state.from, 1)
+  images.splice(to, 0, moved)
+  await persistDetailOrder(cardEl, state.productId, images, '상세 사진 순서가 저장되었습니다.')
+})
+
+document.querySelector('#panel-products').addEventListener('pointercancel', () => {
+  detailDrag = null
+  clearDetailDragMarks()
 })
 
 document.querySelector('#panel-products').addEventListener('change', async (e) => {
