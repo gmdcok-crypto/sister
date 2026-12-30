@@ -104,10 +104,14 @@ function optionRows(product) {
   return opts.map((o, i) => optionRowHtml(o, i)).join('')
 }
 
+function dragHandleHtml(attr, label) {
+  return `<button type="button" class="detail-drag" ${attr} aria-label="${label}"><img src="/assets/drag-handle.svg" alt="" draggable="false"></button>`
+}
+
 function optionRowHtml(o, i) {
   return `
     <div class="option-row" data-option-index="${i}">
-      <button type="button" class="detail-drag" data-option-drag aria-label="본옵션 ${i + 1} 순서 이동">☰</button>
+      ${dragHandleHtml('data-option-drag', `본옵션 ${i + 1} 순서 이동`)}
       <input data-field="label" value="${esc(o.label || '')}" placeholder="옵션명 (예: 500g)" ${o.id ? `data-id="${o.id}"` : ''}>
       <input data-field="price" type="number" min="0" step="10" value="${o.price ?? 0}" placeholder="가격">
       <button type="button" class="danger" data-remove-option>삭제</button>
@@ -134,7 +138,7 @@ function addonRowHtml(product, addon, i) {
   return `
     <div class="addon-row" data-addon-index="${i}">
       <div class="option-row">
-        <button type="button" class="detail-drag" data-addon-drag aria-label="추가옵션 ${i + 1} 순서 이동">☰</button>
+        ${dragHandleHtml('data-addon-drag', `추가옵션 ${i + 1} 순서 이동`)}
         <input data-field="addon-label" value="${esc(addon.label || '')}" placeholder="추가옵션명 (예: 소스 추가)" ${addon.id ? `data-id="${addon.id}"` : ''}>
         <input data-field="addon-price" type="number" min="0" step="10" value="${addon.price ?? 0}" placeholder="추가금">
         <button type="button" class="danger" data-remove-addon>삭제</button>
@@ -170,7 +174,7 @@ function detailImageList(p) {
   }
   return `<div class="detail-shots" data-detail-shots>${images.map((url, index) => `
     <div class="detail-shot" data-detail-index="${index}">
-      <button type="button" class="detail-drag" data-detail-drag aria-label="상세 사진 ${index + 1} 순서 이동">☰</button>
+      ${dragHandleHtml('data-detail-drag', `상세 사진 ${index + 1} 순서 이동`)}
       <img src="${esc(url)}" alt="상세 사진 ${index + 1}" draggable="false">
       <div class="detail-shot-actions">
         <span class="muted">${index + 1}번째 · 끌어서 이동</span>
