@@ -242,14 +242,20 @@ def test_z_admin_order_status():
     day = datetime.now(timezone(timedelta(hours=9))).strftime('%Y-%m-%d')
     ranged = client.get(f'/api/admin/orders?date_from={day}&date_to={day}', headers=ADMIN).json()
     assert any(o['id'] == order_id for o in ranged)
+    blocked = client.put(f'/api/admin/orders/{order_id}/confirm', headers=ADMIN)
+    assert blocked.status_code == 409
     changed = client.put(
         f'/api/admin/orders/{order_id}/status',
         headers=ADMIN,
-        json={'status': 'preparing'},
+        json={'status': 'paid'},
     )
     assert changed.status_code == 200
-    assert changed.json()['status'] == 'preparing'
-    assert changed.json()['status_label'] == '상품 준비중'
+    confirmed = client.put(f'/api/admin/orders/{order_id}/confirm', headers=ADMIN)
+    assert confirmed.status_code == 200
+    assert confirmed.json()['status'] == 'preparing'
+    assert confirmed.json()['status_label'] == '상품 준비중'
+    again = client.put(f'/api/admin/orders/{order_id}/confirm', headers=ADMIN)
+    assert again.status_code == 409
 
 
 def test_orders_disabled():

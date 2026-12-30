@@ -1538,6 +1538,22 @@ def admin_update_order_status(
     return serialize_order(session, order)
 
 
+@app.put('/api/admin/orders/{order_id}/confirm')
+def admin_confirm_order(
+    order_id: str,
+    _: None = Depends(require_admin),
+    session: Session = Depends(db),
+):
+    order = session.get(Order, order_id)
+    if not order:
+        raise HTTPException(404, '주문을 찾을 수 없습니다.')
+    if order.status != 'paid':
+        raise HTTPException(409, '결제 완료된 주문만 주문확인할 수 있습니다.')
+    order.status = 'preparing'
+    session.commit()
+    return serialize_order(session, order)
+
+
 class TrackingIn(BaseModel):
     tracking_number: str = Field(default='', max_length=30)
 

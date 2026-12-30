@@ -312,7 +312,7 @@ function formatOrderWhen(value) {
 
 function orderNeedsAction(o) {
   if (o.status === 'pending_payment') return '결제대기'
-  if (o.status === 'paid') return '상품준비'
+  if (o.status === 'paid') return '주문확인'
   if (o.status === 'preparing' && !o.tracking_number) return '운송장'
   if (o.status === 'shipping' && !o.tracking_number) return '운송장'
   return ''
@@ -460,6 +460,7 @@ function orderRow(o) {
           </div>
         </div>
         <div class="order-actions">
+          ${o.status === 'paid' ? `<button type="button" data-confirm-order="${esc(o.id)}">주문확인</button>` : ''}
           <label>진행 상태
             <select data-order-status="${esc(o.id)}">
               ${STATUSES.map(([value, label]) => `<option value="${value}" ${o.status === value ? 'selected' : ''}>${label}</option>`).join('')}
@@ -714,6 +715,7 @@ function renderOrders() {
         <ul>
           <li>고객이 장바구니에서 배송 정보를 넣고 주문합니다.</li>
           <li>상태 칩으로 결제대기·준비중·배송중을 나눠 봅니다.</li>
+          <li>결제 완료 주문은 주문확인을 누르면 상품준비중으로 바뀝니다.</li>
           <li>행을 눌러 상세·운송장을 처리합니다.</li>
         </ul>
         <p class="muted">주문이 안 들어오면 Railway의 <code>ORDERS_ENABLED=true</code> 설정을 확인해 주세요.</p>
@@ -1431,6 +1433,37 @@ document.querySelector('#panel-orders').addEventListener('click', async (e) => {
     const id = toggle.dataset.toggleOrder
     openOrderId = openOrderId === id ? null : id
     renderOrders()
+    return
+  }
+
+  const confirmBtn = e.target.closest('[data-confirm-order]')
+  if (confirmBtn) {
+    const orderId = confirmBtn.dataset.confirmOrder
+    const cardEl = e.target.closest('[data-order]')
+    const msg = cardEl.querySelector('[data-order-msg]')
+    confirmBtn.disabled = true
+    msg.hidden = false
+    msg.className = 'msg'
+    msg.textContent = '주문확인 중…'
+    try {
+      const updated = await request(`/api/admin/orders/${encodeURIComponent(orderId)}/confirm`, {
+        method: 'PUT',
+      })
+      const idx = orders.findIndex((o) => o.id === orderId)
+      if (idx >= 0) orders[idx] = updated
+      openOrderId = orderId
+      renderOrders()
+      const fresh = document.querySelector(`[data-order="${CSS.escape(orderId)}"] [data-order-msg]`)
+      if (fresh) {
+        fresh.hidden = false
+        fresh.className = 'msg'
+        fresh.textContent = '주문확인 완료 · 상품 준비중'
+      }
+    } catch (error) {
+      msg.className = 'err'
+      msg.textContent = error.message
+      confirmBtn.disabled = false
+    }
     return
   }
 
