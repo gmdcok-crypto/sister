@@ -300,7 +300,12 @@ body.is-about footer{max-width:1240px;padding-left:24px;padding-right:24px}
 .hero-dot{width:10px;height:10px;padding:0;border-radius:50%;background:rgba(255,255,255,.7);border:1px solid rgba(0,0,0,.12)}
 .hero-dot.is-active{background:#ff633e;border-color:#ff633e}
 .hero-count{position:absolute;right:18px;bottom:12px;z-index:3;margin:0;padding:4px 10px;border-radius:999px;background:rgba(26,18,14,.55);color:#fff;font-size:12px;font-weight:700}
+.logo{width:92px}
+.logo img,.footer-brand img,.auth-brand img,.about-cta img{border-radius:50%}
+.footer-brand img{width:72px;height:72px;object-fit:contain}
+.auth-brand img{width:48px;height:48px}
 @media(max-width:700px){
+  .logo{width:64px}
   .hero.hero-slider{aspect-ratio:16/7;min-height:168px;max-height:240px;margin-bottom:18px}
   .hero-nav{width:34px;height:34px;font-size:24px}
   .hero-prev{left:8px}

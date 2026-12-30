@@ -35,7 +35,7 @@ async function request(path,options={}){
   return data;
 }
 
-const LOGO='https://pub-236307febd5647328aae37b69df5373d.r2.dev/brand/unnine-logo-transparent.webp?v=1';
+const LOGO='https://pub-236307febd5647328aae37b69df5373d.r2.dev/brand/unnine-logo.webp?v=1';
 const HERO_SLIDES=[
   {src:'https://pub-236307febd5647328aae37b69df5373d.r2.dev/brand/hero-slide-breast.webp',alt:'육즙가득 국내산 닭가슴살',go:'shop'},
   {src:'https://pub-236307febd5647328aae37b69df5373d.r2.dev/brand/hero-slide-award.webp',alt:'2026 한국소비자산업평가 닭고기 부문 우수',go:'about'},

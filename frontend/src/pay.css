@@ -1,7 +1,7 @@
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;font:16px/1.6 "Malgun Gothic",sans-serif;color:#262626;background:linear-gradient(180deg,#fff7f3,#fff)}
 .pay-shell{max-width:480px;margin:0 auto;padding:48px 24px;text-align:center}
-.pay-logo{width:96px;height:auto;margin:0 auto 20px;display:block}
+.pay-logo{width:96px;height:96px;object-fit:contain;border-radius:50%;margin:0 auto 20px;display:block}
 .pay-shell h1{margin:0 0 12px;font-size:28px;letter-spacing:-1px}
 #pay-msg{margin:0 0 8px;font-size:17px;font-weight:700;color:#1a120e}
 .pay-sub{margin:0 0 28px;color:#666;font-size:14px}
